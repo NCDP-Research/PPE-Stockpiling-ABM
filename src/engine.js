@@ -168,7 +168,8 @@
     { key: 'c_med', group: 'Stockpile design and costs', label: 'Medical evaluation per worker', value: 29, kind: 'usd', min: 0, max: 300, step: 1, unit: '$/worker', sheet: 'c_med' },
     { key: 'c_fit', group: 'Stockpile design and costs', label: 'Fit test per worker', value: 35, kind: 'usd', min: 0, max: 300, step: 1, unit: '$/worker', sheet: 'c_fit' },
     { key: 't_train', group: 'Stockpile design and costs', label: 'Training time per worker', value: 0.5, kind: 'num', min: 0, max: 8, step: 0.25, unit: 'hours', sheet: 't_train' },
-    { key: 'ready', group: 'Stockpile design and costs', label: 'Share of workers kept fit-tested every year', value: 0, kind: 'pct', min: 0, max: 1, step: 0.05, sheet: 'ready' },
+    { key: 'fit_program', group: 'Stockpile design and costs', label: 'Fit testing and training program', value: 'jit', kind: 'select', options: [['jit', 'Just in time: fit test and train when a pandemic starts'], ['annual', 'Annual: every worker kept fit-tested and trained'], ['none', 'None: no fit testing or training']], note: 'Sheet key: ready (just in time = 0%, annual = 100%). The Sheet\u2019s base case uses the annual program as of December 16, 2026; choosing Annual here reproduces it. With None, nothing is spent on medical evaluations, fit tests or training, but respirators protect less. Sector firms with routine respirator use already run a program and are unaffected by None.' },
+    { key: 'unfitted_eff', group: 'Stockpile design and costs', label: 'Protection kept without fit testing, share of fitted protection', value: 0.7, kind: 'pct', min: 0.1, max: 1, step: 0.05, note: 'Used only when the program is None. Assumption: respirators that are not fit tested leak more; only about half of first-time wearers pass a quantitative fit test.' },
     { key: 'reeval', group: 'Stockpile design and costs', label: 'Years between medical re-evaluations', value: 5, kind: 'num', min: 1, max: 20, step: 1, unit: 'years', sheet: 'reeval' },
     { key: 'fixed_firm_cost', group: 'Stockpile design and costs', label: 'Fixed cost per company of running a stockpile', value: 0, kind: 'usd', min: 0, max: 100000, step: 100, unit: '$/company/yr', note: 'Assumption; $0 by default. Costs that do not grow with the workforce, such as administering the program or a minimum storage lease. Above $0, stockpiling costs small firms more per worker.' },
     { key: 't_clean', group: 'Stockpile design and costs', label: 'EHMR cleaning time per worker per day', value: 3, kind: 'num', min: 0, max: 30, step: 0.5, unit: 'minutes', sheet: 't_clean' },
@@ -190,11 +191,21 @@
 
   function defaults() { const P = {}; for (const p of PARAMS) P[p.key] = p.value; return P; }
 
+  // The fit-testing program choice, folded into the Sheet inputs: annual sets ready = 1, just in time sets
+  // ready = 0, and none drops the costs but cuts protection by the unfitted share.
+  function fitNorm(P) {
+    const fp = P.fit_program || 'jit';
+    if (fp === 'annual') return Object.assign({}, P, { ready: 1 });
+    if (fp === 'none') return Object.assign({}, P, { ready: 0, c_med: 0, c_fit: 0, t_train: 0, eff_n95: P.eff_n95 * P.unfitted_eff, eff_ehmr: P.eff_ehmr * P.unfitted_eff });
+    return Object.assign({}, P, { ready: 0 });
+  }
+
   // ---------------------------------------------------------------- Sheet formulas
   // Reproduces the cost-benefit Sheet (Model tab, column D) for one worker. Firms use it,
   // with their own traits and perceived risk, to decide; the app also shows it for reference.
   function sheetCalc(P, t, p, f0, mult, recog, inc) {
     if (recog === undefined) recog = 1;
+    P = fitNorm(P);
     inc = Object.assign({ sub: [0, 0, 0], subFilt: 0, subPlain: [0, 0, 0], buyback: 0, credit: 0, legal: 0, shield: false, vmi: false }, inc || {});
     const comp = t.comp_hr, day_comp = comp * P.hours_day, day_val = day_comp * P.prod_mult, r = P.disc;
     const crf = L => (r > 0 ? r / (1 - Math.pow(1 + r, -L)) : 1 / L);
@@ -326,6 +337,7 @@
   // ---------------------------------------------------------------- One company
   // t: {N, comp_hr, tol, var_mult, smokeMean, smoke_share, routine, bias}
   function companySpec(P, t) {
+    P = fitNorm(P);
     const N = t.N, rotN = t.routine ? 0.5 : 0, rotE = t.routine ? 0.25 : 0;
     const units = N * P.Ds_n95 * P.n95_day, nVal = units * P.p_n95, nVol = units * P.v_n95;
     const faces = Math.ceil(N * (1 + P.spare) - 1e-9), fpw = Math.ceil(P.Ds_ehmr / P.filt_days - 1e-9), pairs = N * fpw;
@@ -376,6 +388,9 @@
       const odds0 = P.W0 / (1 - P.W0);
       this.W1 = [P.W0, odds0 * P.OR_n95 / (1 + odds0 * P.OR_n95), odds0 * P.OR_ehmr / (1 + odds0 * P.OR_ehmr)];
       this.effAdh = [0, P.eff_n95 * P.adh_n95, P.eff_ehmr * P.adh_ehmr];
+      const fp = P.fit_program || 'jit';
+      this.readyP = fp === 'annual' ? 1 : 0; this.fitNone = fp === 'none';
+      this.effAdhU = this.fitNone ? [0, this.effAdh[1] * P.unfitted_eff, this.effAdh[2] * P.unfitted_eff] : this.effAdh;
       this.history = [];
       this.events = [];
       this.gov = new Float64Array(A.N); // system-level public outlays (actual path)
@@ -472,8 +487,8 @@
       return {
         n95: { units: n95units, value: n95units * P.p_n95, vol: n95units * P.v_n95 },
         ehmr: { faces, pairs, fpw, faceVal: faces * P.p_face, filtVal: pairs * P.p_filt, value: faces * P.p_face + pairs * P.p_filt, vol: faces * P.v_face + pairs * P.v_filt },
-        onboard: f.program ? 0 : (1 - P.ready) * (P.c_med + P.c_fit + P.t_train * f.comp_hr),
-        readyAnn: (f.program ? 0 : N * P.ready * (P.c_fit + P.t_train * f.comp_hr + P.c_med / P.reeval)) + (P.fixed_firm_cost || 0)
+        onboard: f.program || this.fitNone ? 0 : (1 - this.readyP) * (P.c_med + P.c_fit + P.t_train * f.comp_hr),
+        readyAnn: (f.program || this.fitNone ? 0 : N * this.readyP * (P.c_fit + P.t_train * f.comp_hr + P.c_med / P.reeval)) + (P.fixed_firm_cost || 0)
       };
     }
 
@@ -551,7 +566,7 @@
       const t = { N: f.N, comp_hr: f.comp_hr, tol: f.tol, var_mult: f.var_mult, smoke_days: f.smokeMean, smoke_share: f.smoke_share, rot_n95: f.rot[1], rot_ehmr: f.rot[2] };
       const inc = f.elig === false ? (this._incNone || (this._incNone = Object.assign({}, this.incentives(), { sub: [0, 0, 0], subFilt: 0, subPlain: [0, 0, 0], buyback: 0, credit: 0, shield: false })))
         : (this._inc || (this._inc = this.incentives()));
-      const t2 = f.program ? Object.assign({}, P, { c_med: 0, c_fit: 0, t_train: 0 }) : P;
+      const t2 = f.program ? Object.assign({}, P, { c_med: 0, c_fit: 0, t_train: 0, fit_program: P.fit_program === 'annual' ? 'annual' : 'jit' }) : P;
       const Pd = f.ws !== undefined ? Object.assign({}, t2, { w_share: f.ws }) : t2;
       // after a pandemic, firms in a priority tier expect the access that tier actually had
       const phiE = this.expTier && f.priority ? this.expTier[f.priority] : this.expPhi;
@@ -759,7 +774,7 @@
       // pass 2: allocate, infect, count costs and losses
       const Hg = E.Hz * E.g[t];
       for (const f of firms) {
-        const r = f.observer ? f.rng : this.rEpi, ws = f.ws !== undefined ? f.ws : P.w_share;
+        const r = f.observer ? f.rng : this.rEpi, ws = f.ws !== undefined ? f.ws : P.w_share, ea = f.program ? this.effAdh : this.effAdhU;
         for (let s = 0; s < 3; s++) {
           const st = f.ev[s];
           const q = st.short * P.n95_day;
@@ -779,7 +794,7 @@
           }
           if (s === 2 && st.stockCover > 0) this._add(f, s, A.EVOPS, st.stockCover * P.t_clean / 60 * f.comp_hr * de);
           // protection among workers at work
-          const pi = st.atWork > 0 ? (st.stockCover * this.effAdh[s] + mc * this.effAdh[1]) / st.atWork : 0;
+          const pi = st.atWork > 0 ? (st.stockCover * ea[s] + mc * ea[1]) / st.atWork : 0;
           this._add(f, s, A.PROTDAYS, covered); this._add(f, s, A.EXPOSDAYS, st.atWork);
           // infection
           const lam = Hg * (1 - ws * pi);
@@ -870,7 +885,7 @@
         const exposed = f.N * f.smoke_share, base = days * exposed * P.smoke_loss * f.dayVal;
         for (let s = 0; s < 3; s++) {
           let loss = base;
-          if (s > 0) loss *= 1 - P.smoke_avert * this.effAdh[s];
+          if (s > 0) loss *= 1 - P.smoke_avert * (f.program ? this.effAdh : this.effAdhU)[s];
           this._add(f, s, A.SMLOSS, loss * de);
           if (s === 1) {
             const gross = days * exposed * P.p_n95;
@@ -878,7 +893,7 @@
           } else if (s === 2) {
             const gross = days * exposed / P.smoke_filt * P.p_filt;
             this._buy(f, 2, 2, gross, de, P.L_filt); if (f.strat === 2) this._buy(f, 'A', 2, gross, de, P.L_filt);
-            this._add(f, 2, A.SMOPS, (days * exposed * P.t_clean / 60 * f.comp_hr + exposed * (1 - P.ready) * P.c_med / P.reeval) * de);
+            this._add(f, 2, A.SMOPS, (days * exposed * P.t_clean / 60 * f.comp_hr + (f.program || this.fitNone ? 0 : exposed * (1 - this.readyP) * P.c_med / P.reeval)) * de);
           }
         }
       }
@@ -1184,7 +1199,7 @@
       smokeMean: P.smoke_days_prone * P.smoke_prone_share, smoke_share: Math.min(1, s.outdoor), bias: P.perc_median };
     const Pw = Object.assign({}, P, { w_share: s.ws });
     const plain = companyView(Pw, Object.assign({}, base, { routine: false }));
-    const prog = companyView(Object.assign({}, Pw, { c_med: 0, c_fit: 0, t_train: 0 }), Object.assign({}, base, { routine: true }));
+    const prog = companyView(Object.assign({}, Pw, { c_med: 0, c_fit: 0, t_train: 0, fit_program: Pw.fit_program === 'annual' ? 'annual' : 'jit' }), Object.assign({}, base, { routine: true }));
     const mix = k => s.routine * prog.perceived[k].net + (1 - s.routine) * plain.perceived[k].net;
     const full = k => s.routine * prog.full[k].net + (1 - s.routine) * plain.full[k].net;
     const best = Math.max(mix('n95'), mix('ehmr') - P.ehmr_penalty);
