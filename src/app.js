@@ -22,7 +22,7 @@ const META = {}; M.PARAMS.forEach(p => META[p.key] = p);
 // ------------------------------------------------------------------ tabs
 function showTab() {
   const t = (location.hash || '#simulate').slice(1);
-  const ok = ['simulate', 'company', 'montecarlo', 'policies', 'parameters', 'about'].includes(t) ? t : 'simulate';
+  const ok = ['simulate', 'company', 'montecarlo', 'policies', 'sectors', 'parameters', 'about'].includes(t) ? t : 'simulate';
   $$('[data-view]').forEach(v => v.classList.toggle('hide', v.id !== 'tab-' + ok));
   $$('#tabs a').forEach(a => { if (a.dataset.tab === ok) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
   requestAnimationFrame(redrawAll);
@@ -574,6 +574,95 @@ function finishP() {
   <p class="mute" style="margin-bottom:0">Money figures are per worker per year, present value. Society&rsquo;s net benefit counts avoided illness, deaths, lost output and disruption minus the full cost of stockpiling; incentive payments, comp claims and legal costs are transfers and cancel out. Market fill and disrupted days are averages over histories with a pandemic.</p></div>`;
 }
 
+// ------------------------------------------------------------------ sectors (a separate population)
+const SKEY = 'ppe-abm-sectors-v1';
+let SECT = M.sectorDefaults();
+try { const v = JSON.parse(localStorage.getItem(SKEY) || 'null'); if (Array.isArray(v)) SECT = M.sectorDefaults().map(d => Object.assign(d, v.find(x => x.id === d.id) || {})); } catch (e) { }
+function saveSect() { try { localStorage.setItem(SKEY, JSON.stringify(SECT.map(s => ({ id: s.id, wage: s.wage, onsite: s.onsite, ws: s.ws, tol: s.tol, var_mult: s.var_mult, routine: s.routine, outdoor: s.outdoor, priority: s.priority, weight: s.weight, include: s.include, elig: s.elig })))); } catch (e) { } }
+const SCOLS = [ // key, header, scale, step, min, max
+  ['wage', 'Wage, $/hr', 1, 0.01, 5, 300], ['onsite', 'On-site, %', 100, 1, 1, 100], ['ws', 'Infection at work, %', 100, 1, 0, 100],
+  ['tol', 'Absence absorbed, %', 100, 1, 0, 90], ['var_mult', 'Disruption cost, \u00d7 pay', 1, 0.5, 0, 20], ['routine', 'Routine respirator use, %', 100, 5, 0, 100],
+  ['outdoor', 'Outdoor exposure, %', 100, 5, 0, 100]];
+function renderSectTable() {
+  const D = M.sectorDefaults();
+  $('#stab').innerHTML = `<thead><tr><th>Include</th><th>Sector</th>${SCOLS.map(c => `<th>${c[1]}</th>`).join('')}<th>Priority</th><th>Relative number of firms</th><th>Incentives</th></tr></thead><tbody>` +
+    SECT.map((s, i) => `<tr class="${s.include ? '' : 'off'}"><td><input type="checkbox" data-i="${i}" data-k="include" ${s.include ? 'checked' : ''} aria-label="Include ${esc(s.name)}"></td><td>${esc(s.name)}${s.publicNote ? `<span class="tag">${esc(s.publicNote)}</span>` : ''}</td>` +
+      SCOLS.map(([k, , sc, st, mn, mx]) => `<td><input type="number" data-i="${i}" data-k="${k}" value="${+(s[k] * sc).toPrecision(6)}" step="${st}" min="${mn}" max="${mx}" aria-label="${esc(s.name)}: ${esc(k)}"${k === 'wage' ? ` title="BLS: ${esc(s.wageSrc)}"` : k === 'onsite' ? ` title="Dingel and Neiman: ${esc(s.onsiteSrc)}"` : ''}${s[k] !== D[i][k] ? ' style="border-color:var(--accent)"' : ''}></td>`).join('') +
+      `<td><select data-i="${i}" data-k="priority" aria-label="${esc(s.name)} priority">${[1, 2, 3].map(p => `<option ${s.priority === p ? 'selected' : ''}>${p}</option>`).join('')}</select></td>` +
+      `<td><input type="number" data-i="${i}" data-k="weight" value="${s.weight}" step="0.5" min="0" max="20"></td>` +
+      `<td><input type="checkbox" data-i="${i}" data-k="elig" ${s.elig ? 'checked' : ''} aria-label="Incentives apply to ${esc(s.name)}"></td></tr>`).join('') + '</tbody>';
+  $$('#stab [data-k]').forEach(el => el.addEventListener('change', () => {
+    const s = SECT[+el.dataset.i], k = el.dataset.k, col = SCOLS.find(c => c[0] === k);
+    if (k === 'include' || k === 'elig') s[k] = el.checked;
+    else if (k === 'priority') s[k] = +el.value;
+    else { let v = +el.value; if (!isFinite(v)) { renderSectTable(); return; } if (col) v = Math.max(col[4], Math.min(col[5], v)) / col[2]; else v = Math.max(0, v); s[k] = v; }
+    saveSect(); renderSectTable();
+  }));
+}
+function incText() {
+  const on = [];
+  if (P.subsidy_rate > 0) on.push(`a ${pct(P.subsidy_rate)} purchase subsidy${P.subsidy_target === 'ehmr' ? ' (EHMRs only)' : P.subsidy_target === 'n95' ? ' (N95s only)' : ''}`);
+  if (P.loan_on) on.push(`loans at ${pct(P.loan_rate, 1)}`);
+  if (P.buyback > 0) on.push(`a ${pct(P.buyback)} buyback`);
+  if (P.credit > 0) on.push(`a ${fmt$(P.credit)} annual credit per worker`);
+  if (P.mandate_size > 0) on.push(`a requirement for firms of ${num(P.mandate_size)}+ workers`);
+  if (P.liability_shield) on.push('a liability shield');
+  if (P.vmi_on) on.push('an N95 subscription');
+  $('#s-inc').textContent = on.length ? `Incentives from the Parameters tab, applied to sectors with \u201cIncentives\u201d checked: ${on.join(', ')}.` : 'No incentives are set on the Parameters tab, so firms decide on their own.';
+}
+$('#s-reset').addEventListener('click', () => { SECT = M.sectorDefaults(); saveSect(); renderSectTable(); });
+$('#s-copyset').addEventListener('click', () => copyText(JSON.stringify(SECT.map(s => { const o = Object.assign({}, s); delete o.wageSrc; delete o.onsiteSrc; return o; }), null, 1), '#s-setmsg'));
+$('#s-timing').addEventListener('change', e => $('#s-yearlab').classList.toggle('hide', e.target.value !== 'forced'));
+let sJob = null;
+$('#s-run').addEventListener('click', () => {
+  if (!SECT.some(s => s.include && s.weight > 0)) { $('#sout').innerHTML = '<div class="empty">Include at least one sector.</div>'; return; }
+  const mode = $('#s-mode').value, alloc = $('#s-alloc').value;
+  const PP = Object.assign({}, P, mode === 'none' ? { mode: 'fixed', mix_n95: 0, mix_ehmr: 0 } : { mode: 'adaptive' });
+  const fy = Math.max(1, +$('#s-year').value || 5) - 1;
+  const st = new M.SectorStudy(PP, SECT.map(s => Object.assign({}, s)), +$('#s-runs').value, $('#s-timing').value, fy, alloc);
+  sJob = { st, stopped: false, P: PP, mode, alloc, timing: $('#s-timing').value, sect: SECT.map(s => Object.assign({}, s)) };
+  $('#s-run').disabled = true; $('#s-stop').disabled = false;
+  const tick = () => {
+    if (sJob.stopped) return finishSectors();
+    const t0 = performance.now();
+    while (performance.now() - t0 < 40 && !st.done) st.step(1);
+    $('#s-prog').style.width = pct(st.i / st.plan.length, 1); $('#s-progtxt').textContent = `${st.i} of ${st.plan.length} runs`;
+    if (st.done) finishSectors(); else setTimeout(tick, 0);
+  };
+  tick();
+});
+$('#s-stop').addEventListener('click', () => { if (sJob) sJob.stopped = true; });
+function finishSectors() {
+  $('#s-run').disabled = false; $('#s-stop').disabled = true;
+  const { st, P: PP, mode, alloc, timing } = sJob; if (!st.rows.length) return;
+  const rows = st.summary().map(r => Object.assign(r, { view: M.sectorView(PP, r.sector) }));
+  const sorted = rows.slice().sort((a, b) => b.netEmp[2].mean - a.netEmp[2].mean);
+  const top = sorted[0], bot = sorted[sorted.length - 1];
+  const allocTxt = { prorata: 'every firm gets the same share of scarce respirators', priority: 'priority sectors are served first in a shortage', largeFirst: 'the largest buyers are served first in a shortage' }[alloc];
+  const title = `When ${allocTxt}, an EHMR stockpile is worth most to ${top.sector.name} (${fmtS$(top.netEmp[2].mean)} per on-site worker per year) and least to ${bot.sector.name} (${fmtS$(bot.netEmp[2].mean)}).`;
+  const lo = Math.min(0, ...rows.map(r => Math.min(r.netEmp[1].mean, r.netEmp[2].mean - 2 * r.netEmp[2].se)));
+  const hi = Math.max(1, ...rows.map(r => Math.max(r.netEmp[1].mean, r.netEmp[2].mean + 2 * r.netEmp[2].se)));
+  const X = v => (v - lo) / (hi - lo) * 82;
+  const bar = (v, se, color) => { const z = X(0), a = X(Math.min(0, v)), b = X(Math.max(0, v)), e0 = se ? X(v - 2 * se) : 0, e1 = se ? X(v + 2 * se) : 0;
+    return `<div class="track"><div class="zero" style="left:${z}%"></div><div class="b ${v < 0 ? 'negb' : ''}" style="left:${a}%;width:${b - a}%;background:${color}"></div>${se ? `<div class="err" style="left:${e0}%;width:${e1 - e0}%"></div>` : ''}<span class="v" style="left:${Math.max(b, e1) + 1}%">${fmtS$(v)}</span></div>`; };
+  const tierTxt = alloc === 'priority' && st.tier ? ` In the first simulated pandemic, firms without enough stock got ${pct(st.tier[1])} of what they asked for in priority 1 sectors, ${pct(st.tier[2])} in priority 2 and ${pct(st.tier[3])} in priority 3.` : '';
+  const adaptive = mode === 'adaptive';
+  $('#sout').innerHTML = `<h2 style="margin:20px 0 6px">${esc(title)}</h2>
+  <p class="mute lead">${st.rows.length} runs of ${PP.years} years with ${num(rows.reduce((a, r) => a + r.firms, 0))} firms${timing === 'weighted' ? ', probability-weighted' : ''}. Values are employer net benefit compared with holding no stockpile, per on-site (covered) worker per year, present value; whiskers show about 95% intervals for EHMRs. For a figure per employee, multiply by the sector&rsquo;s on-site share.${tierTxt}</p>
+  <div class="panel"><p class="mute" style="margin:0"><span class="dot" style="background:${scol(2)}"></span>EHMR stockpile &nbsp; <span class="dot" style="background:${scol(1)}"></span>N95 stockpile</p>
+  <div class="sbar">${sorted.map(r => `<div class="nm">${esc(r.sector.name)}</div><div>${bar(r.netEmp[2].mean, r.netEmp[2].se, scol(2))}${bar(r.netEmp[1].mean, 0, scol(1))}</div>`).join('')}</div></div>
+  <div class="panel scroll" style="margin:16px 0"><table class="stack"><thead><tr><th>Sector</th><th>Firms</th><th>N95 vs none, employer</th><th>EHMR vs none, employer</th><th>EHMR vs none, society</th><th>Chance EHMR pays off</th><th>Days disrupted per pandemic: none / EHMR</th>${adaptive ? '<th>Workers covered, average</th><th>EHMR share of covered, final year</th>' : ''}<th>Credit for stockpiling to break even in a typical firm&rsquo;s own estimate</th></tr></thead><tbody>
+  ${sorted.map(r => `<tr><td>${esc(r.sector.name)}</td><td>${r.firms}</td><td>${fmtS$(r.netEmp[1].mean, 2)}</td><td>${fmtS$(r.netEmp[2].mean, 2)} <small>\u00b1 ${fmt$(2 * r.netEmp[2].se, 2)}</small></td><td>${fmtS$(r.netSoc[2].mean, 2)}</td><td>${pct(r.gain[2])}</td><td>${r.deg ? r.deg[0].toFixed(0) + ' / ' + r.deg[2].toFixed(0) : '\u2014'}</td>${adaptive ? `<td>${pct(r.cov)}</td><td>${isFinite(r.ehmrEnd) ? pct(r.ehmrEnd) : '\u2014'}</td>` : ''}<td>${fmt$(r.view.creditToBreakEven, 2)}</td></tr>`).join('')}
+  </tbody></table>
+  <p class="mute" style="margin-bottom:0">Money is per on-site worker per year. The break-even credit uses the Sheet&rsquo;s formulas for a typical firm in the sector, counting ${pct(PP.recognition)} of willingness and continuity benefits, seeing pandemic risk at ${pct(PP.perc_median)} of its true level and expecting the Sheet&rsquo;s ${pct(PP.f0)} market access; $0 means stockpiling already looks worthwhile. The respirator supply in a pandemic is defined as what reaches these firms after hospitals are served, so the Healthcare row stands for health firms that compete for that remaining supply.</p></div>
+  <div class="btns" style="margin:0 0 40px"><button id="s-copy">Copy sector results as CSV</button><button id="s-dl">Download CSV</button> <span class="mute" id="s-msg"></span></div>`;
+  const csv = () => 'sector,firms,onsite_share,n95_vs_none_employer,ehmr_vs_none_employer,ehmr_se,ehmr_vs_none_society,chance_ehmr_pays_off,days_disrupted_none,days_disrupted_ehmr,workers_covered_avg,credit_to_break_even\n' +
+    sorted.map(r => [`"${r.sector.name}"`, r.firms, r.sector.onsite, r.netEmp[1].mean.toFixed(2), r.netEmp[2].mean.toFixed(2), r.netEmp[2].se.toFixed(2), r.netSoc[2].mean.toFixed(2), r.gain[2].toFixed(3), r.deg ? r.deg[0].toFixed(1) : '', r.deg ? r.deg[2].toFixed(1) : '', adaptive ? r.cov.toFixed(3) : '', r.view.creditToBreakEven.toFixed(2)].join(',')).join('\n');
+  $('#s-copy').addEventListener('click', () => copyText(csv(), '#s-msg'));
+  if (inClaude && dlNS === null) $('#s-dl').classList.add('hide');
+  $('#s-dl').addEventListener('click', () => download('ppe-abm-sector-results.csv', csv(), '#s-msg'));
+}
+
 // ------------------------------------------------------------------ parameters tab
 const GROUP_ORDER = []; M.PARAMS.forEach(p => { if (!GROUP_ORDER.includes(p.group)) GROUP_ORDER.push(p.group); });
 function paramInput(p) {
@@ -608,7 +697,7 @@ function renderSheetCheck() {
   $('#sheetcheck').innerHTML = `<h3>The Sheet&rsquo;s result with these inputs</h3><p style="margin:6px 0 0">N95: ${f(sc.n95)}. EHMR: ${f(sc.ehmr)}.</p><p class="mute" style="margin:4px 0 0">Computed here with the Sheet&rsquo;s own formulas for one typical firm, as a check on the inputs. With the defaults this matches the Sheet: $38.28 and $47.90.</p>`;
 }
 function paramsChanged(fromParams) {
-  quickSync(); renderSheetCheck(); syncCompany();
+  quickSync(); renderSheetCheck(); syncCompany(); incText();
   if (fromParams !== true) renderParams();
   resetSim();
 }
@@ -650,6 +739,10 @@ $('#aboutText').innerHTML = `
 <h2>Examining one company</h2>
 <p>The One company tab adds a company you describe (or any firm from the Single run map) to every simulated history. It faces the same pandemics, smoke seasons and respirator market as the other firms, buying from the market as a price-taker, but it takes no part in the market and draws from its own random numbers, so adding it changes nothing for anyone else. Results are shown per worker per year or as company totals per year. The same company is also run at other workforce sizes on matched random draws.</p>
 <p>With the default inputs, workforce size barely changes the result per worker, because every cost and loss in the model grows with headcount; a larger company mainly sees larger totals. Size starts to matter in two cases, both set on the Parameters tab: a fixed yearly cost per company of running a stockpile (such as program administration or a minimum storage lease), and serving the largest buyers first in a shortage.</p>
+<h2>The Sectors tab</h2>
+<p>The Sectors tab builds its own population, separate from the other tabs, from CISA&rsquo;s 16 critical infrastructure sectors (Government Facilities is left out by default; Dams, Emergency Services and Water are flagged as largely public). Each included sector gets the same number of firms unless its relative weight is changed. Within a sector, firms share the sector&rsquo;s wage, on-site share, share of infection acquired at work, absence they can absorb, cost of a disrupted day, outdoor exposure and priority in a shortage; firm size, smoke region, routine respirator use and perceived risk still vary. Workers who can work from home are not covered, so firm size counts on-site workers only. Firms that use respirators routinely already run a respiratory protection program, so they pay no extra fit testing or training and can rotate stock.</p>
+<p>Wages come from BLS Employer Costs for Employee Compensation for June 2026, using the nearest industry (state and local government for Emergency Services and Government Facilities; manufacturing stands in for Food and Agriculture, which BLS does not cover and which likely pays less). On-site shares are 1 minus the share of jobs that can be done at home in the nearest NAICS sector (Dingel and Neiman, 2020); Emergency Services is a judgment. Every other sector value is a placeholder for the interviews.</p>
+<p>The rule for scarce respirators matters a great deal. With equal shares, sectors with high wages and costly disruptions (energy, nuclear, water, emergency services, communications) gain the most from their own stock. If priority sectors are served first, those sectors get most of what they need without stock, and the sectors served last (financial services, IT, communications at priority 2) gain the most. Incentives set on the Parameters tab apply only to sectors with &ldquo;Incentives&rdquo; checked, so they can be targeted. After a pandemic, firms learn the access their own priority tier actually had.</p>
 <h2>Incentives modeled</h2>
 <p>These follow the options in Pathway Policy&rsquo;s report <i>Stockpiling of Reusable Respirators: Incentives for Private Sector Stockpiling</i> (October 2025):</p>
 <ul>
@@ -701,7 +794,7 @@ $('#aboutText').innerHTML = `
 <p>With the default inputs, per-worker results for the same company at 20 to 10,000 workers differ by only a few dollars, within the simulation&rsquo;s noise. With a fixed cost of $2,000 a year per company, a 20-worker company loses about $90 per worker per year on either stockpile, while a 10,000-worker company is barely affected.</p>
 <h2>Limits</h2>
 <ul>
-<li>Firms have no sectors yet; sector traits can be added once the interviews give values.</li>
+<li>Sector values other than wages and on-site shares are placeholders, and sectors do not yet affect one another (a power or water outage does not raise disruption elsewhere).</li>
 <li>Workers within a firm are counted, not tracked one by one, and absent workers keep the same infection risk at work as the rest.</li>
 <li>Firms do not hoard or resell during a pandemic, and a public stockpile release is not modeled (raise the supply settings to stand in for one).</li>
 <li>A firm switching strategies does so only when its stock expires.</li>
@@ -712,7 +805,7 @@ $('#aboutText').innerHTML = `
 
 // ------------------------------------------------------------------ start
 if (window.innerWidth < 700) $('#q-set').removeAttribute('open');
-renderScen(); renderParams(); renderSheetCheck(); quickSync(); syncCompany(); showTab();
+renderScen(); renderParams(); renderSheetCheck(); quickSync(); syncCompany(); renderSectTable(); incText(); showTab();
 resetSim();
 if (!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) play(); else { ui.sim.runToEnd(); renderSim(true); }
 }

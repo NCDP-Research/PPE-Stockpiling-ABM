@@ -12,6 +12,7 @@ Tabs:
 - **One company**: describe a company (workforce, wages, absence it can absorb, cost of disruption, smoke exposure, routine respirator use, perceived risk) and see its results for N95s, EHMRs and no stockpile, per worker or as company totals.
 - **Many runs**: Monte Carlo over many histories, with firm-level distributions.
 - **Compare incentives**: tax credits or grants, EHMR-only grants, low-interest loans, buybacks of expiring stock, annual per-worker credits, size-based mandates, a liability shield and an N95 subscription (vendor-managed inventory), each run against the same histories as the status quo.
+- **Sectors**: a separate population built from CISA's 16 critical infrastructure sectors, with an editable sector table (wages from BLS ECEC June 2026 and on-site shares from Dingel and Neiman 2020; other sector values are placeholders), a choice of shortage rule (equal shares, sector priority, largest buyers first) and sector-targeted incentives. It does not use or change the other tabs' firms or strategy mix.
 - **Parameters**: every input, with sources; values marked with a Sheet key match the cost-benefit spreadsheet's Base column.
 - **How the model works**: method, comparison with the spreadsheet, assumptions and limits.
 

@@ -363,6 +363,8 @@
       this.forcedYear = opts.forcedYear !== undefined ? opts.forcedYear : 3;
       this.eventYears = opts.eventYears ? new Set(opts.eventYears) : null; // timing 'list'
       this.record = !!opts.record; // keep per-firm daily series for the UI
+      this.sectors = opts.sectors || null; // the Sectors tab builds its own population from these
+      this.alloc = opts.allocation || this.P.allocation;
       this.rEnv = new Rng(this.seed + '|env');
       this.rDec = new Rng(this.seed + '|dec');
       this.rEpi = new Rng(this.seed + '|epi');
@@ -396,6 +398,33 @@
       });
       this.all = this.firms.concat(this.obs);
     }
+    // Sectors tab: firms are built sector by sector. Within a sector, firms share the sector's wage, on-site share,
+    // work-acquired infection share, tolerance, disruption cost, outdoor exposure, shortage priority and eligibility;
+    // size, smoke region, routine respirator use and perceived risk still vary.
+    _makeSectorFirms() {
+      const P = this.P, r = this.rEnv, n = Math.max(1, Math.round(P.n_firms));
+      const S = this.sectors.map((s, i) => Object.assign({ idx: i }, s)).filter(s => s.include && s.weight > 0);
+      const wsum = S.reduce((a, s) => a + s.weight, 0) || 1;
+      const firms = []; let id = 0;
+      for (const s of S) {
+        const count = Math.max(1, Math.round(n * s.weight / wsum));
+        for (let j = 0; j < count; j++) {
+          const emp = P.hetero ? Math.min(20000, Math.max(20, Math.round(r.lognormal(P.size_median, P.size_sigma)))) : Math.max(1, Math.round(P.size_median));
+          const N = Math.max(1, Math.round(emp * s.onsite));
+          const prone = P.hetero ? r.u() < P.smoke_prone_share : true;
+          const smokeMean = P.hetero ? (prone ? P.smoke_days_prone : 0) : P.smoke_days_prone * P.smoke_prone_share;
+          const routine = r.u() < s.routine;
+          const bias = P.hetero ? r.lognormal(P.perc_median, P.perc_sigma) : P.perc_median;
+          const complies = r.u() < P.mandate_compliance;
+          const f = this._firmObj(id++, N, s.wage, s.tol, s.var_mult, Math.min(1, s.outdoor), prone, smokeMean, routine, bias, complies);
+          f.sector = s.idx; f.ws = s.ws; f.priority = s.priority; f.elig = s.elig !== false; f.program = routine; f.employees = emp;
+          f.spec = this._spec(f);
+          firms.push(f);
+        }
+      }
+      firms.sort((a, b) => b.N - a.N); firms.forEach((f, i) => { f.rank = i; }); firms.sort((a, b) => a.id - b.id);
+      this.firms = firms;
+    }
     _firmObj(id, N, comp_hr, tol, var_mult, smoke_share, prone, smokeMean, routine, bias, complies) {
       const P = this.P;
       const f = {
@@ -413,6 +442,7 @@
     }
 
     _makeFirms() {
+      if (this.sectors) return this._makeSectorFirms();
       const P = this.P, r = this.rEnv, n = Math.max(1, Math.round(P.n_firms));
       const firms = [];
       for (let i = 0; i < n; i++) {
@@ -442,8 +472,8 @@
       return {
         n95: { units: n95units, value: n95units * P.p_n95, vol: n95units * P.v_n95 },
         ehmr: { faces, pairs, fpw, faceVal: faces * P.p_face, filtVal: pairs * P.p_filt, value: faces * P.p_face + pairs * P.p_filt, vol: faces * P.v_face + pairs * P.v_filt },
-        onboard: (1 - P.ready) * (P.c_med + P.c_fit + P.t_train * f.comp_hr),
-        readyAnn: N * P.ready * (P.c_fit + P.t_train * f.comp_hr + P.c_med / P.reeval) + (P.fixed_firm_cost || 0)
+        onboard: f.program ? 0 : (1 - P.ready) * (P.c_med + P.c_fit + P.t_train * f.comp_hr),
+        readyAnn: (f.program ? 0 : N * P.ready * (P.c_fit + P.t_train * f.comp_hr + P.c_med / P.reeval)) + (P.fixed_firm_cost || 0)
       };
     }
 
@@ -454,7 +484,7 @@
 
     // purchases: target is a shadow index (0-2) or 'A' for the actual account
     _buy(f, target, s, gross, disc, L) {
-      const sub = this._subRate(s, L), acc = target === 'A' ? f.accA : f.acc[target];
+      const sub = f.elig === false ? 0 : this._subRate(s, L), acc = target === 'A' ? f.accA : f.acc[target];
       acc[A.PURCH] += gross * (1 - sub) * disc; acc[A.GOVSUB] += gross * sub * disc;
       if (target === 'A') this.gov[A.GOVSUB] += gross * sub * disc;
     }
@@ -466,7 +496,7 @@
       else if (part === 'face') { units = sp.ehmr.faces; value = sp.ehmr.faceVal; }
       else { units = sp.ehmr.pairs; value = sp.ehmr.filtVal; }
       acc[A.WRITEOFF] += units * (1 - rot);
-      const bb = this.P.buyback * value * (1 - rot) * this._dStart(y);
+      const bb = (f.elig === false ? 0 : this.P.buyback) * value * (1 - rot) * this._dStart(y);
       if (bb > 0) { acc[A.BUYBACK] -= bb; acc[A.GOVBUY] += bb; if (target === 'A') this.gov[A.GOVBUY] += bb; }
     }
     // flows shared by the shadow and, if the firm actually holds s, the actual account
@@ -519,12 +549,18 @@
     _decide(f, y, prevShareCovered) {
       const P = this.P;
       const t = { N: f.N, comp_hr: f.comp_hr, tol: f.tol, var_mult: f.var_mult, smoke_days: f.smokeMean, smoke_share: f.smoke_share, rot_n95: f.rot[1], rot_ehmr: f.rot[2] };
-      const sc = sheetCalc(P, t, this.perceivedRisk(f), this.expPhi, this.expMult, P.recognition, this._inc || (this._inc = this.incentives()));
+      const inc = f.elig === false ? (this._incNone || (this._incNone = Object.assign({}, this.incentives(), { sub: [0, 0, 0], subFilt: 0, subPlain: [0, 0, 0], buyback: 0, credit: 0, shield: false })))
+        : (this._inc || (this._inc = this.incentives()));
+      const t2 = f.program ? Object.assign({}, P, { c_med: 0, c_fit: 0, t_train: 0 }) : P;
+      const Pd = f.ws !== undefined ? Object.assign({}, t2, { w_share: f.ws }) : t2;
+      // after a pandemic, firms in a priority tier expect the access that tier actually had
+      const phiE = this.expTier && f.priority ? this.expTier[f.priority] : this.expPhi;
+      const sc = sheetCalc(Pd, t, this.perceivedRisk(f), phiE, this.expMult, P.recognition, inc);
       const U = [0, sc.n95.net, sc.ehmr.net];
       U[1] += P.peer_bonus * prevShareCovered; U[2] += P.peer_bonus * prevShareCovered;
       U[2] -= P.ehmr_penalty;
       U[f.strat] += P.inertia;
-      const mandated = P.mandate_size > 0 && f.N >= P.mandate_size && f.complies && y >= 1;
+      const mandated = P.mandate_size > 0 && f.N >= P.mandate_size && f.complies && f.elig !== false && y >= 1;
       // two-step (nested) logit: first whether to stockpile, then which type
       const sig = Math.max(1e-6, P.choice_noise);
       const best = Math.max(U[1], U[2]);
@@ -553,7 +589,7 @@
         let choose = false;
         if (P.mode === 'adaptive') {
           if (f.strat === 0) {
-            const mandated = P.mandate_size > 0 && f.N >= P.mandate_size && f.complies && y >= 1;
+            const mandated = P.mandate_size > 0 && f.N >= P.mandate_size && f.complies && f.elig !== false && y >= 1;
             choose = mandated || this.rDec.u() < P.review_rate;
           } else if (expired) choose = true;
         } else if (expired) { // fixed mode: replace
@@ -596,12 +632,12 @@
         for (let s = 1; s <= 2; s++) {
           const sp = s === 1 ? f.spec.n95 : f.spec.ehmr;
           if (this._vmi(s)) {
-            const fee = P.vmi_fee * sp.value, sub = this._subRate(s);
+            const fee = P.vmi_fee * sp.value, sub = f.elig === false ? 0 : this._subRate(s);
             this._add(f, s, A.HOLD, (fee * (1 - sub) + f.spec.readyAnn) * de);
             this._add(f, s, A.GOVSUB, fee * sub * de);
             if (f.strat === s) this.gov[A.GOVSUB] += fee * sub * de;
           } else this._add(f, s, A.HOLD, (sp.vol * P.c_store + sp.value * P.mgmt + f.spec.readyAnn) * de);
-          if (P.credit > 0) {
+          if (P.credit > 0 && f.elig !== false) {
             this._add(f, s, A.CREDIT, -P.credit * f.N * de);
             this._add(f, s, A.GOVCRED, P.credit * f.N * de);
             if (f.strat === s) this.gov[A.GOVCRED] += P.credit * f.N * de;
@@ -665,7 +701,7 @@
       const kappa = E.g[t] * E.D; // mean 1 over the event
       const fearBase = P.conv * kappa, other = P.other_abs * kappa;
       // pass 1: who is at work, what stock covers, what each actual firm requests
-      let demand = 0;
+      let demand = 0; const tierDem = [0, 0, 0, 0];
       for (const f of firms) {
         const r = f.observer ? f.rng : this.rEpi;
         for (let s = 0; s < 3; s++) {
@@ -679,7 +715,7 @@
           if (s === 1) sc = Math.min(st.atWork, Math.floor(st.stock / P.n95_day + 1e-9));
           else if (s === 2) sc = Math.min(st.atWork, Math.floor(st.stock + 1e-9));
           st.stockCover = sc; st.short = st.atWork - sc;
-          if (s === f.strat && !f.observer) demand += st.short * P.n95_day;
+          if (s === f.strat && !f.observer) { demand += st.short * P.n95_day; tierDem[f.priority || 2] += st.short * P.n95_day; }
         }
       }
       // market
@@ -694,7 +730,17 @@
       E.phi[t] = phi; E.mult[t] = mult; E.supply[t] = supply; E.demand[t] = demand;
       // allocation rule
       let fillOf;
-      if (P.market_mode === 'shared' && P.allocation === 'largeFirst' && demand > supply) {
+      if (P.market_mode === 'shared' && this.alloc === 'priority') {
+        // sectors served in priority order (1 first); pro rata within a tier
+        let rem = supply; const tierFill = [1, 1, 1, 1];
+        for (let k = 1; k <= 3; k++) {
+          const d = tierDem[k];
+          if (d > 0) { tierFill[k] = Math.max(0, Math.min(1, rem / d)); rem = Math.max(0, rem - d); } else tierFill[k] = rem > 0 ? 1 : 0;
+        }
+        E.tierFill = E.tierFill || [null, new Float64Array(E.D), new Float64Array(E.D), new Float64Array(E.D)];
+        for (let k = 1; k <= 3; k++) E.tierFill[k][t] = tierFill[k];
+        fillOf = f => tierFill[f.priority || 2];
+      } else if (P.market_mode === 'shared' && this.alloc === 'largeFirst' && demand > supply) {
         const req = [];
         for (const f of this.firms) { const q = f.ev[f.strat].short * P.n95_day; if (q > 0) req.push([f.N, q, f]); }
         req.sort((a, b) => b[0] - a[0]);
@@ -711,9 +757,9 @@
         };
       } else fillOf = () => phi;
       // pass 2: allocate, infect, count costs and losses
-      const ws = P.w_share, Hg = E.Hz * E.g[t];
+      const Hg = E.Hz * E.g[t];
       for (const f of firms) {
-        const r = f.observer ? f.rng : this.rEpi;
+        const r = f.observer ? f.rng : this.rEpi, ws = f.ws !== undefined ? f.ws : P.w_share;
         for (let s = 0; s < 3; s++) {
           const st = f.ev[s];
           const q = st.short * P.n95_day;
@@ -751,7 +797,7 @@
           // cases: comp claims, medical, deaths, onward
           if (nw > 0) {
             this._add(f, s, A.WC, nwWork * P.wc_rate * P.wc_cost * de);
-            if (P.legal_cost > 0 && !(P.liability_shield && s > 0)) this._add(f, s, A.LEGAL, nwWork * P.legal_cost * de);
+            if (P.legal_cost > 0 && !(P.liability_shield && s > 0 && f.elig !== false)) this._add(f, s, A.LEGAL, nwWork * P.legal_cost * de);
             this._add(f, s, A.MED, nw * P.med_cost * de);
             this._add(f, s, A.DEATH, nw * P.cfr * P.vsl * de);
             this._add(f, s, A.ONWARD, nwWork * P.onward * (P.med_cost + P.cfr * P.vsl + P.days_case * f.dayComp) * de);
@@ -801,6 +847,7 @@
       E.meanPhi = sp / E.D; E.meanMult = sm / E.D;
       let mx = 0; for (let t = 0; t < E.D; t++) mx = Math.max(mx, E.mult[t]); E.maxMult = mx;
       if (P.market_mode === 'shared') { this.expPhi = E.meanPhi; this.expMult = E.meanMult; }
+      if (E.tierFill) { this.expTier = [null]; for (let k = 1; k <= 3; k++) this.expTier.push(E.tierFill[k].reduce((a, v) => a + v, 0) / E.D); }
       E.degradedFirms = degradedAny;
       const ev = {
         year: E.year, AR: E.AR, meanPhi: E.meanPhi, meanMult: E.meanMult, maxMult: E.maxMult, degradedFirms: degradedAny,
@@ -1093,7 +1140,110 @@
     }
   }
 
-  const api = { CompanyStudy, companySpec, companyView, incentivesOf, MonteCarlo, PolicyCompare, runPlan, shapePower, waveRatio, Rng, PARAMS, defaults, sheetCalc, sheetTraits, Simulation, A, employerTotal, societalTotal, govTotal, STRATS };
+  // ---------------------------------------------------------------- Sectors
+  // CISA's 16 critical infrastructure sectors. Wages: BLS Employer Costs for Employee Compensation, June 2026,
+  // nearest private industry (Emergency Services and Government Facilities: state and local government, March 2026).
+  // On-site share: 1 minus the share of jobs that can be done at home in the nearest NAICS sector (Dingel and Neiman 2020);
+  // Emergency Services is a judgment. All other columns are placeholders to calibrate with interviews.
+  const SECTORS = [
+    { id: 'chemical', name: 'Chemical', wage: 48.62, wageSrc: 'Manufacturing', onsite: 0.78, onsiteSrc: 'Manufacturing', ws: 0.30, tol: 0.15, var_mult: 4, routine: 0.6, outdoor: 0.3, priority: 2, weight: 1, include: true, elig: true },
+    { id: 'commercial', name: 'Commercial Facilities', wage: 27.07, wageSrc: 'Retail trade', onsite: 0.86, onsiteSrc: 'Retail trade', ws: 0.40, tol: 0.20, var_mult: 2, routine: 0.05, outdoor: 0.2, priority: 3, weight: 1, include: true, elig: true },
+    { id: 'communications', name: 'Communications', wage: 84.28, wageSrc: 'Information', onsite: 0.28, onsiteSrc: 'Information', ws: 0.25, tol: 0.15, var_mult: 5, routine: 0.1, outdoor: 0.3, priority: 2, weight: 1, include: true, elig: true },
+    { id: 'critmfg', name: 'Critical Manufacturing', wage: 48.62, wageSrc: 'Manufacturing', onsite: 0.78, onsiteSrc: 'Manufacturing', ws: 0.30, tol: 0.15, var_mult: 3, routine: 0.3, outdoor: 0.2, priority: 2, weight: 1, include: true, elig: true },
+    { id: 'dams', name: 'Dams', wage: 87.12, wageSrc: 'Utilities', onsite: 0.63, onsiteSrc: 'Utilities', ws: 0.20, tol: 0.15, var_mult: 4, routine: 0.2, outdoor: 0.4, priority: 2, weight: 1, include: true, elig: true, publicNote: 'Largely public' },
+    { id: 'dib', name: 'Defense Industrial Base', wage: 48.62, wageSrc: 'Manufacturing', onsite: 0.78, onsiteSrc: 'Manufacturing', ws: 0.30, tol: 0.15, var_mult: 3, routine: 0.3, outdoor: 0.2, priority: 2, weight: 1, include: true, elig: true },
+    { id: 'emergency', name: 'Emergency Services', wage: 66.41, wageSrc: 'State and local government (March 2026)', onsite: 0.95, onsiteSrc: 'Judgment', ws: 0.45, tol: 0.10, var_mult: 6, routine: 0.7, outdoor: 0.6, priority: 1, weight: 1, include: true, elig: true, publicNote: 'Mostly public' },
+    { id: 'energy', name: 'Energy', wage: 87.12, wageSrc: 'Utilities', onsite: 0.63, onsiteSrc: 'Utilities', ws: 0.25, tol: 0.12, var_mult: 6, routine: 0.3, outdoor: 0.5, priority: 1, weight: 1, include: true, elig: true },
+    { id: 'financial', name: 'Financial Services', wage: 73.92, wageSrc: 'Finance and insurance', onsite: 0.24, onsiteSrc: 'Finance and insurance', ws: 0.20, tol: 0.20, var_mult: 3, routine: 0, outdoor: 0.05, priority: 3, weight: 1, include: true, elig: true },
+    { id: 'food', name: 'Food and Agriculture', wage: 48.62, wageSrc: 'Manufacturing (no farm line in the BLS series; likely high)', onsite: 0.92, onsiteSrc: 'Agriculture', ws: 0.40, tol: 0.15, var_mult: 4, routine: 0.5, outdoor: 0.7, priority: 2, weight: 1, include: true, elig: true },
+    { id: 'government', name: 'Government Facilities', wage: 66.41, wageSrc: 'State and local government (March 2026)', onsite: 0.59, onsiteSrc: 'Government', ws: 0.30, tol: 0.20, var_mult: 3, routine: 0.1, outdoor: 0.2, priority: 2, weight: 1, include: false, elig: true, publicNote: 'Public' },
+    { id: 'healthcare', name: 'Healthcare and Public Health', wage: 49.93, wageSrc: 'Health care and social assistance', onsite: 0.75, onsiteSrc: 'Health care and social assistance', ws: 0.45, tol: 0.10, var_mult: 5, routine: 0.8, outdoor: 0.1, priority: 1, weight: 1, include: true, elig: true },
+    { id: 'it', name: 'Information Technology', wage: 75.98, wageSrc: 'Professional and technical services', onsite: 0.20, onsiteSrc: 'Professional, scientific and technical services', ws: 0.15, tol: 0.20, var_mult: 3, routine: 0, outdoor: 0.05, priority: 3, weight: 1, include: true, elig: true },
+    { id: 'nuclear', name: 'Nuclear Reactors, Materials, and Waste', wage: 87.12, wageSrc: 'Utilities', onsite: 0.63, onsiteSrc: 'Utilities', ws: 0.25, tol: 0.10, var_mult: 6, routine: 0.6, outdoor: 0.2, priority: 1, weight: 1, include: true, elig: true },
+    { id: 'transport', name: 'Transportation Systems', wage: 49.85, wageSrc: 'Transportation and warehousing', onsite: 0.81, onsiteSrc: 'Transportation and warehousing', ws: 0.40, tol: 0.12, var_mult: 4, routine: 0.1, outdoor: 0.5, priority: 2, weight: 1, include: true, elig: true },
+    { id: 'water', name: 'Water and Wastewater Systems', wage: 87.12, wageSrc: 'Utilities', onsite: 0.63, onsiteSrc: 'Utilities', ws: 0.25, tol: 0.12, var_mult: 5, routine: 0.3, outdoor: 0.4, priority: 1, weight: 1, include: true, elig: true, publicNote: 'Mostly public' }
+  ];
+  function sectorDefaults() { return SECTORS.map(s => Object.assign({}, s)); }
+
+  // weighted mean and standard error by stratum
+  function wstat(rows, fn) {
+    const strata = {};
+    for (const r of rows) { const v = fn(r); if (!isFinite(v)) continue; (strata[r.h] = strata[r.h] || { w: 0, xs: [] }); strata[r.h].w += r.w; strata[r.h].xs.push(v); }
+    let mean = 0, varr = 0, W = 0;
+    for (const h in strata) {
+      const st = strata[h], n = st.xs.length, mu = st.xs.reduce((a, b) => a + b, 0) / n;
+      const s2 = n > 1 ? st.xs.reduce((a, b) => a + (b - mu) * (b - mu), 0) / (n - 1) : 0;
+      mean += st.w * mu; varr += st.w * st.w * s2 / n; W += st.w;
+    }
+    return W > 0 ? { mean: mean / W, se: Math.sqrt(varr) / W } : { mean: NaN, se: NaN };
+  }
+
+  // What a typical firm in a sector would estimate for itself (no simulation): the credit that makes stockpiling break even.
+  function sectorView(P, s) {
+    const base = { N: Math.max(1, Math.round(P.size_median * s.onsite)), comp_hr: s.wage, tol: s.tol, var_mult: s.var_mult,
+      smokeMean: P.smoke_days_prone * P.smoke_prone_share, smoke_share: Math.min(1, s.outdoor), bias: P.perc_median };
+    const Pw = Object.assign({}, P, { w_share: s.ws });
+    const plain = companyView(Pw, Object.assign({}, base, { routine: false }));
+    const prog = companyView(Object.assign({}, Pw, { c_med: 0, c_fit: 0, t_train: 0 }), Object.assign({}, base, { routine: true }));
+    const mix = k => s.routine * prog.perceived[k].net + (1 - s.routine) * plain.perceived[k].net;
+    const full = k => s.routine * prog.full[k].net + (1 - s.routine) * plain.full[k].net;
+    const best = Math.max(mix('n95'), mix('ehmr') - P.ehmr_penalty);
+    return { perceived: { n95: mix('n95'), ehmr: mix('ehmr') }, sheet: { n95: full('n95'), ehmr: full('ehmr') }, creditToBreakEven: Math.max(0, -best) };
+  }
+
+  // Many runs of the sector population. Results are kept by sector, per on-site (covered) worker per year.
+  class SectorStudy {
+    constructor(params, sectors, R, timing, forcedYear, allocation) {
+      this.P = Object.assign(defaults(), params || {}); this.sectors = sectors; this.allocation = allocation;
+      this.plan = runPlan(this.P, R, timing, forcedYear); this.i = 0; this.rows = []; this.done = false; this.tier = null;
+    }
+    step(n) {
+      const end = Math.min(this.plan.length, this.i + n);
+      for (; this.i < end; this.i++) {
+        const pl = this.plan[this.i];
+        const sim = new Simulation(this.P, { seed: pl.seed, timing: pl.timing, forcedYear: pl.forcedYear, eventYears: pl.eventYears, sectors: this.sectors, allocation: this.allocation }).runToEnd();
+        const H = sim.H, af = sim.af, ev = sim.events.length, by = {};
+        for (const f of sim.firms) {
+          const k = f.sector, b = by[k] || (by[k] = { W: 0, emp: 0, e: [0, 0, 0], so: [0, 0, 0], firms: 0, gain: [0, 0, 0], deg: [0, 0, 0], cov: 0, end: 0, endE: 0 });
+          const e = f.acc.map(employerTotal), so = f.acc.map(societalTotal);
+          b.W += f.N; b.emp += f.employees || f.N; b.firms++;
+          for (let s = 0; s < 3; s++) { b.e[s] += e[s]; b.so[s] += so[s]; if (ev) b.deg[s] += f.acc[s][A.DEGDAYS] / ev; }
+          if (e[0] - e[1] > 0) b.gain[1]++; if (e[0] - e[2] > 0) b.gain[2]++;
+          let yrs = 0; for (let y = 0; y < H; y++) if (f.stratHist[y] > 0) yrs++;
+          b.cov += f.N * yrs / H; if (f.strat > 0) b.end += f.N; if (f.strat === 2) b.endE += f.N;
+        }
+        const out = {};
+        for (const k in by) {
+          const b = by[k], per = b.W * af;
+          out[k] = { netEmp: [0, (b.e[0] - b.e[1]) / per, (b.e[0] - b.e[2]) / per], netSoc: [0, (b.so[0] - b.so[1]) / per, (b.so[0] - b.so[2]) / per],
+            gain: [0, b.gain[1] / b.firms, b.gain[2] / b.firms], deg: ev ? b.deg.map(v => v / b.firms) : null,
+            cov: b.cov / b.W, end: b.end / b.W, ehmrEnd: b.end > 0 ? b.endE / b.end : NaN, W: b.W, emp: b.emp, firms: b.firms, events: ev };
+        }
+        if (ev && sim.lastEvent && sim.lastEvent.tierFill && !this.tier) {
+          const E = sim.lastEvent, m = k => E.tierFill[k].reduce((a, v) => a + v, 0) / E.D;
+          this.tier = [null, m(1), m(2), m(3)];
+        }
+        this.rows.push({ w: pl.weight, h: pl.stratum, by: out });
+      }
+      if (this.i >= this.plan.length) this.done = true;
+      return this.i / this.plan.length;
+    }
+    summary() {
+      const keys = new Set(); this.rows.forEach(r => Object.keys(r.by).forEach(k => keys.add(+k)));
+      return Array.from(keys).sort((a, b) => a - b).map(k => {
+        const g = fn => wstat(this.rows, r => r.by[k] ? fn(r.by[k]) : NaN);
+        const evRows = this.rows.filter(r => r.by[k] && r.by[k].deg);
+        const ew = evRows.reduce((a, r) => a + r.w, 0);
+        const deg = ew ? [0, 1, 2].map(s => evRows.reduce((a, r) => a + r.w * r.by[k].deg[s], 0) / ew) : null;
+        const first = this.rows.find(r => r.by[k]).by[k];
+        return { k, sector: this.sectors[k], firms: first.firms, onsiteWorkers: first.W, employees: first.emp,
+          netEmp: [null, g(b => b.netEmp[1]), g(b => b.netEmp[2])], netSoc: [null, g(b => b.netSoc[1]), g(b => b.netSoc[2])],
+          gain: [0, g(b => b.gain[1]).mean, g(b => b.gain[2]).mean], deg, cov: g(b => b.cov).mean, end: g(b => b.end).mean, ehmrEnd: g(b => b.ehmrEnd).mean };
+      });
+    }
+  }
+
+  const api = { SECTORS, sectorDefaults, sectorView, SectorStudy, wstat, CompanyStudy, companySpec, companyView, incentivesOf, MonteCarlo, PolicyCompare, runPlan, shapePower, waveRatio, Rng, PARAMS, defaults, sheetCalc, sheetTraits, Simulation, A, employerTotal, societalTotal, govTotal, STRATS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.PPEABM = api;
 })(typeof window !== 'undefined' ? window : this);

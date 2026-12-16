@@ -54,6 +54,7 @@ nav a[aria-current=page]{background:var(--bg);color:var(--ink)}
       <a href="#company" data-tab="company">One company</a>
       <a href="#montecarlo" data-tab="montecarlo">Many runs</a>
       <a href="#policies" data-tab="policies">Compare incentives</a>
+      <a href="#sectors" data-tab="sectors">Sectors</a>
       <a href="#parameters" data-tab="parameters">Parameters</a>
       <a href="#about" data-tab="about">How the model works</a>
     </nav>
@@ -232,6 +233,47 @@ nav a[aria-current=page]{background:var(--bg);color:var(--ink)}
     <div class="prog" aria-hidden="true"><i id="p-prog"></i></div><span class="mute" id="p-progtxt"></span>
   </div>
   <div id="pout"><div class="empty">Choose incentives and press Compare.</div></div>
+</section>
+
+<!-- ============================== SECTORS -->
+<style>
+.stab input[type=number]{width:5.2em;min-height:36px;padding:4px 6px;font-size:15px}
+.stab select{min-height:36px;padding:2px 6px;font-size:15px}
+.stab input[type=checkbox]{width:20px;height:20px;accent-color:var(--accent)}
+.stab td,.stab th{padding:5px 6px;white-space:nowrap}
+.stab th{white-space:normal;vertical-align:bottom;min-width:5em;font-size:13px}
+.stab td:nth-child(2),.stab th:nth-child(2){white-space:normal;min-width:13em;text-align:left}
+.stab tr.off td{opacity:.5}
+.tag{display:inline-block;font-size:12px;color:var(--mute);border:1px solid var(--line);border-radius:4px;padding:0 5px;margin-left:4px}
+.sbar{display:grid;grid-template-columns:minmax(140px,240px) minmax(0,1fr);gap:2px 12px;align-items:center;font-size:14px;margin-top:10px}
+.sbar .track{position:relative;height:15px}
+.sbar .b{position:absolute;top:1px;height:12px;border-radius:0 3px 3px 0}.sbar .b.negb{border-radius:3px 0 0 3px}
+.sbar .zero{position:absolute;top:-2px;bottom:-2px;width:1px;background:var(--ink)}
+.sbar .err{position:absolute;top:6px;height:2px;background:var(--ink)}
+.sbar .v{position:absolute;top:-2px;font-size:12px;white-space:nowrap}
+.sbar .nm{padding:6px 0}
+</style>
+<section id="tab-sectors" data-view class="hide">
+  <h2 style="margin-top:20px">How would critical infrastructure sectors fare?</h2>
+  <p class="lead">This tab runs its own population of firms, built sector by sector from CISA&rsquo;s critical infrastructure sectors. It is separate from the other tabs: their firms and strategy mix are not used here and are not changed by anything set here. Wages, on-site shares, infection at work, tolerance, disruption cost, routine respirator use, outdoor exposure and priority in a shortage come from the sector table; everything else (pandemics, prices, shelf lives, firms&rsquo; decision rules, incentive amounts) comes from the Parameters tab.</p>
+  <div class="bar">
+    <label>How firms get their stockpiles<select id="s-mode"><option value="adaptive">Firms decide each year</option><option value="none">No firm stockpiles</option></select></label>
+    <label>Who gets scarce respirators first<select id="s-alloc"><option value="prorata">Everyone gets the same share</option><option value="priority">By sector priority (1 first)</option><option value="largeFirst">Largest buyers first</option></select></label>
+    <label>Runs<select id="s-runs"><option>100</option><option selected>200</option><option>500</option></select></label>
+    <label>Pandemics<select id="s-timing"><option value="weighted">Probability-weighted (recommended)</option><option value="random">At random, by annual probability</option><option value="forced">One, in a set year</option></select></label>
+    <label id="s-yearlab" class="hide">Pandemic year<input id="s-year" type="number" min="1" max="50" value="5"></label>
+    <div class="btns"><button class="primary" id="s-run">Run</button><button id="s-stop" disabled>Stop</button></div>
+    <div class="prog" aria-hidden="true"><i id="s-prog"></i></div><span class="mute" id="s-progtxt"></span>
+  </div>
+  <p class="mute lead" id="s-inc"></p>
+  <details class="grp" open><summary>Sector settings</summary>
+    <div style="padding:0 18px 14px">
+      <p class="mute" style="margin:0 0 8px">Sourced columns: <b>wage</b>, total compensation per hour from BLS Employer Costs for Employee Compensation, June 2026, for the nearest industry; <b>on-site share</b>, 1 minus the share of jobs that can be done at home in the nearest industry (Dingel and Neiman, 2020). Hover over a value to see the industry used. <b>All other columns are placeholders</b> to replace with interview findings. Priority sets who is served first in a shortage when that rule is chosen above. Clear &ldquo;Incentives&rdquo; to leave a sector out of whatever incentives are set on the Parameters tab.</p>
+      <div class="scroll"><table class="stab" id="stab"></table></div>
+      <div class="btns" style="margin-top:10px"><button id="s-reset">Reset sector settings</button><button id="s-copyset">Copy sector settings</button><span class="mute" id="s-setmsg"></span></div>
+    </div>
+  </details>
+  <div id="sout"><div class="empty">Press Run to simulate the sectors.</div></div>
 </section>
 
 <!-- ============================== PARAMETERS -->
