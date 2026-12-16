@@ -647,6 +647,9 @@ $('#aboutText').innerHTML = `
 <h2>How outcomes are compared</h2>
 <p>Every firm is also simulated as if it had held no stockpile, N95s or EHMRs all along, on the same random draws. The difference is a paired estimate of what each strategy is worth to that firm. Shadow strategies buy from the market as price-takers and do not change it; only firms&rsquo; actual choices do.</p>
 <p>The employer view counts purchases, holding, event-time costs, lost output, disruption, comp claims, legal costs and incentive payments received. The societal view adds medical costs, deaths at the value per statistical life and onward cases, and drops transfers (comp claims, legal costs, credits, buybacks; subsidies count at their full cost).</p>
+<h2>Examining one company</h2>
+<p>The One company tab adds a company you describe (or any firm from the Single run map) to every simulated history. It faces the same pandemics, smoke seasons and respirator market as the other firms, buying from the market as a price-taker, but it takes no part in the market and draws from its own random numbers, so adding it changes nothing for anyone else. Results are shown per worker per year or as company totals per year. The same company is also run at other workforce sizes on matched random draws.</p>
+<p>With the default inputs, workforce size barely changes the result per worker, because every cost and loss in the model grows with headcount; a larger company mainly sees larger totals. Size starts to matter in two cases, both set on the Parameters tab: a fixed yearly cost per company of running a stockpile (such as program administration or a minimum storage lease), and serving the largest buyers first in a shortage.</p>
 <h2>Incentives modeled</h2>
 <p>These follow the options in Pathway Policy&rsquo;s report <i>Stockpiling of Reusable Respirators: Incentives for Private Sector Stockpiling</i> (October 2025):</p>
 <ul>
@@ -668,7 +671,34 @@ $('#aboutText').innerHTML = `
 <li>How firms weigh benefits when deciding (the default counts 25% of willingness and continuity benefits, which keeps adoption low without incentives), how they perceive risk and how fast urgency fades.</li>
 <li>How much of the market reaches non-healthcare firms in the first months, and who gets served first.</li>
 <li>Which firms use respirators routinely and could rotate stock.</li>
+<li>The expected legal cost per work-acquired case, which the liability shield needs before it can be assessed (it is $0 now, so the shield has no effect).</li>
+<li>Whether running a stockpile carries a fixed cost per company that does not grow with the workforce, which decides how much company size matters.</li>
+<li>Whether a vendor-managed N95 subscription is realistic, and at what yearly fee.</li>
 </ul>
+<h2>Results with the default settings: a snapshot</h2>
+<p><b>These figures were run on December 16, 2026 with the default inputs and do not update when you change settings.</b> For current values, rerun the Many runs, One company or Compare incentives tabs. Many inputs are still assumptions, so treat these as illustrations of how the model behaves, not estimates.</p>
+<h3>Value of a stockpile to a firm</h3>
+<p>Net benefit compared with holding no stockpile, in dollars per worker per year; 400 probability-weighted runs, one third of firms in each strategy, shared market:</p>
+<div class="scroll"><table class="stack"><thead><tr><th></th><th>N95 stockpile</th><th>EHMR stockpile</th></tr></thead><tbody>
+<tr><td>Employer</td><td>&minus;$0.61</td><td>+$9.92</td></tr>
+<tr><td>Society</td><td>+$5.98</td><td>+$14.56</td></tr>
+<tr><td>Firm histories where stockpiling paid off for the employer</td><td>28%</td><td>31%</td></tr>
+</tbody></table></div>
+<p>Only about three in ten firm histories come out ahead; the average is carried by the histories with a pandemic. A stockpile is also worth less when many other firms hold one: when 5% of firms hold each type, stockpiling is worth about +$57 (N95s) and +$67 (EHMRs) per worker per year to a firm, and when 45% hold each, about &minus;$29 and &minus;$18, because firms without stock can then buy what they need. A firm is not paid for the supply its stockpile leaves for others, which supports an incentive.</p>
+<h3>Incentives</h3>
+<p>Firms deciding each year; 300 probability-weighted histories. With no incentive, 33% of workers are covered on average. Intervals are about 95%.</p>
+<div class="scroll"><table class="stack"><thead><tr><th>Incentive</th><th>Workers covered, average</th><th>Net benefit to society vs status quo</th><th>Public cost</th><th>Society&rsquo;s gain per public dollar</th></tr></thead><tbody>
+<tr><td>Annual credit, $25 per worker</td><td>75%</td><td>+$37.54 &plusmn; $3.55</td><td>$17.16</td><td>2.2</td></tr>
+<tr><td>Requirement for firms of 500+ workers</td><td>66%</td><td>+$36.54 &plusmn; $4.55</td><td>$0</td><td>&mdash;</td></tr>
+<tr><td>N95 subscription at a 15% yearly fee</td><td>50%</td><td>+$20.64 &plusmn; $1.73</td><td>$0</td><td>&mdash;</td></tr>
+<tr><td>Grant for 50% of purchases</td><td>50%</td><td>+$17.10 &plusmn; $1.63</td><td>$5.00</td><td>3.4</td></tr>
+<tr><td>Grant for 50% of EHMR purchases only</td><td>48%</td><td>+$15.42 &plusmn; $1.56</td><td>$3.02</td><td>5.1</td></tr>
+<tr><td>Buyback of expiring stock at 50%</td><td>42%</td><td>+$9.78 &plusmn; $1.47</td><td>$2.23</td><td>4.4</td></tr>
+<tr><td>Loan at 1%</td><td>39%</td><td>+$6.08 &plusmn; $1.19</td><td>$1.21</td><td>5.0</td></tr>
+</tbody></table></div>
+<p>Money is per worker per year, present value. The liability shield was not run, because the expected legal cost is still $0.</p>
+<h3>Company size</h3>
+<p>With the default inputs, per-worker results for the same company at 20 to 10,000 workers differ by only a few dollars, within the simulation&rsquo;s noise. With a fixed cost of $2,000 a year per company, a 20-worker company loses about $90 per worker per year on either stockpile, while a 10,000-worker company is barely affected.</p>
 <h2>Limits</h2>
 <ul>
 <li>Firms have no sectors yet; sector traits can be added once the interviews give values.</li>
