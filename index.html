@@ -1,0 +1,2063 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PPE stockpiling agent-based model</title>
+<meta name="claude:search" content="An agent-based simulation of companies that stockpile N95 respirators, stockpile reusable elastomeric respirators, or hold nothing, run through pandemics and wildfire smoke seasons. Firms compete for scarce respirators in a shared market, decide whether to stockpile under incentives such as subsidies, credits and mandates, and the tool reports costs and benefits per worker. Includes a single animated run, Monte Carlo runs and a policy comparison.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e7e4df,#171513);--panel:light-dark(#ffffff,#211f1c);--ink:light-dark(#141414,#ece9e4);--mute:light-dark(#5c5852,#a8a39b);--line:light-dark(#d3cfc8,#3a3631);--accent:light-dark(#c8371e,#e0573c);--soft:light-dark(#f3f1ed,#2a2724);
+--s0:light-dark(#8d8a85,#8a8782);--s1:light-dark(#257de0,#338ced);--s2:light-dark(#f47230,#e76624);--crit:#dc3c3d;--good:light-dark(#006c10,#0aac23)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Schibsted Grotesk",system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+h1,h2,h3{line-height:1.1;margin:0;font-weight:700}h2{font-size:clamp(22px,3vw,30px)}h3{font-size:17px}
+button,select,input{font:inherit;color:inherit}
+button{min-height:40px;padding:0 16px;border:1px solid var(--ink);background:var(--panel);border-radius:6px;cursor:pointer}
+button.primary{background:var(--ink);color:var(--bg)}button:disabled{opacity:.45;cursor:default}
+button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+select,input[type=number],input[type=text],textarea{min-height:40px;padding:6px 10px;border:1px solid var(--line);border-radius:6px;background:var(--panel);font-size:16px}
+input[type=number]{width:7.5em}
+small,.mute{color:var(--mute)}.mute{font-size:14px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px;font-variant-numeric:tabular-nums}
+th,td{padding:7px 10px;border-bottom:1px solid var(--line);text-align:right;vertical-align:top}
+th:first-child,td:first-child{text-align:left}th{font-weight:500;color:var(--mute)}
+tr.tot td{font-weight:700;border-top:2px solid var(--ink)}
+.dot{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.hide{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:9em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:8.5em;margin-inline-start:-9em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<style>
+header{background:light-dark(#141414,#0b0a09);color:#ece9e4;padding:22px 0 0;border-bottom:1px solid var(--line)}
+header h1{font-size:clamp(26px,4vw,40px);letter-spacing:-.01em}
+header p{margin:8px 0 16px;max-width:72ch;color:#d9d5ce;font-size:16px}
+nav{display:flex;gap:4px;overflow-x:auto}
+nav a{flex:none;color:inherit;text-decoration:none;padding:10px 14px;border-radius:8px 8px 0 0;font-weight:500;min-height:44px;display:flex;align-items:center}
+nav a[aria-current=page]{background:var(--bg);color:var(--ink)}
+</style>
+<header>
+  <div class="wrap">
+    <h1>PPE stockpiling agent-based model</h1>
+    <p>Simulated companies hold N95 respirators, reusable elastomeric respirators (EHMRs) or nothing. When a pandemic hits, firms without stock compete for scarce respirators.</p>
+    <nav id="tabs">
+      <a href="#simulate" data-tab="simulate">Single run</a>
+      <a href="#company" data-tab="company">One company</a>
+      <a href="#montecarlo" data-tab="montecarlo">Many runs</a>
+      <a href="#policies" data-tab="policies">Compare incentives</a>
+      <a href="#parameters" data-tab="parameters">Parameters</a>
+      <a href="#about" data-tab="about">How the model works</a>
+    </nav>
+  </div>
+</header>
+
+<!-- ============================== SINGLE RUN -->
+<style>
+.bar{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:end;margin:18px 0}
+.bar label{display:grid;gap:2px;font-size:14px;color:var(--mute)}
+.bar .btns{display:flex;gap:8px;flex-wrap:wrap}
+#q-set{margin:-6px 0 14px}#q-set summary{cursor:pointer;font-weight:500;min-height:44px;display:flex;align-items:center;width:max-content}
+.simgrid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:16px}
+@media(max-width:900px){.simgrid{grid-template-columns:minmax(0,1fr)}}
+.stage{position:relative}
+#grid{width:100%;display:block;cursor:pointer}
+.status{display:flex;flex-wrap:wrap;gap:6px 22px;margin:0 0 12px;align-items:baseline}
+.status b{font-size:28px;font-weight:700;line-height:1}
+.status span{color:var(--mute);font-size:14px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;margin-top:10px;color:var(--mute)}
+.ring{display:inline-block;width:12px;height:12px;border:2.5px solid var(--crit);border-radius:3px;margin-right:6px;vertical-align:-1px}
+.charts{display:grid;gap:14px}
+.chart{position:relative}
+.chart h3{margin-bottom:2px}.lg{display:inline-flex;gap:12px;margin-left:6px;color:var(--ink)}.lg span{white-space:nowrap}.chart .sub{font-size:14px;color:var(--mute);margin:0 0 4px}
+.chart svg{width:100%;display:block;overflow:visible}
+.tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--bg);font-size:13px;line-height:1.4;padding:6px 9px;border-radius:6px;white-space:nowrap;z-index:5;transform:translate(-50%,-100%);margin-top:-8px}
+.empty{padding:30px 10px;text-align:center;color:var(--mute);font-size:15px;border:1px dashed var(--line);border-radius:8px}
+.results{margin:16px 0 40px;display:grid;gap:16px;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr)}
+@media(max-width:900px){.results{grid-template-columns:minmax(0,1fr)}}
+.big{font-size:clamp(20px,2.6vw,26px);font-weight:700;line-height:1.2;margin:0 0 6px}
+.firm dl{display:grid;grid-template-columns:auto auto;gap:2px 14px;margin:8px 0;font-size:15px}
+.firm dt{color:var(--mute)}.firm dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+.strip{display:flex;gap:2px;margin:6px 0 2px}.strip i{flex:1;height:14px;border-radius:2px}
+.pos{color:var(--good)}.neg{color:var(--accent)}
+</style>
+<main class="wrap">
+<section id="tab-simulate" data-view>
+  <div class="bar">
+    <div class="btns">
+      <button class="primary" id="b-play">Run</button>
+      <button id="b-step">Next step</button>
+      <button id="b-end">Skip to end</button>
+      <button id="b-reset">Start over</button>
+    </div>
+    <label>Speed<select id="q-speed"><option value="slow">Slow</option><option value="normal" selected>Normal</option><option value="fast">Fast</option></select></label>
+  </div>
+
+  <details id="q-set" open><summary>Settings for this run</summary><div class="bar" style="margin-top:6px">
+    <label>How firms choose
+      <select id="q-mode"><option value="fixed">Fixed mix, assigned at random</option><option value="adaptive">Firms decide each year</option></select></label>
+    <label id="q-mix1">Firms with N95s, %<input id="q-n95" type="number" min="0" max="100" step="1"></label>
+    <label id="q-mix2">Firms with EHMRs, %<input id="q-ehmr" type="number" min="0" max="100" step="1"></label>
+    <label>Pandemic
+      <select id="q-timing"><option value="forced">One, in the year set here</option><option value="random">At random, by annual probability</option><option value="none">None</option></select></label>
+    <label id="q-yearlab">Pandemic year<input id="q-year" type="number" min="1" max="50" step="1" value="5"></label>
+    <label>Respirator market
+      <select id="q-market"><option value="shared">Shared, supply-limited</option><option value="fixed">Fixed, as in the Sheet</option></select></label>
+    <label>Random seed<input id="q-seed" type="number" min="1" step="1" value="1"></label>
+  </div>
+  </details>
+  <div class="simgrid">
+    <div class="panel stage">
+      <div class="status" id="status"></div>
+      <canvas id="grid" height="300" aria-label="Firm map: one tile per firm, colored by strategy"></canvas>
+      <div class="tip hide" id="gridtip"></div>
+      <div class="legend">
+        <span><i class="dot" style="background:var(--s1)"></i>N95 stockpile</span>
+        <span><i class="dot" style="background:var(--s2)"></i>EHMR stockpile</span>
+        <span><i class="dot" style="background:var(--s0)"></i>No stockpile</span>
+        <span><i class="ring"></i>Absence above what the firm can absorb today</span>
+        <span>Tile size shows workforce; largest firms first. Select a firm for its details.</span>
+      </div>
+    </div>
+    <div class="panel charts">
+      <div class="chart" id="c-abs"><h3>Absenteeism during the pandemic</h3><p class="sub">Share of workers absent each working day (illness, fear and other causes) <span class="lg"><span><i class="dot" style="background:var(--s1)"></i>N95</span><span><i class="dot" style="background:var(--s2)"></i>EHMR</span><span><i class="dot" style="background:var(--s0)"></i>None</span></span></p><svg height="190"></svg></div>
+      <div class="chart" id="c-fill"><h3>What firms without stock can buy</h3><p class="sub">Share of requested respirators the market fills each day</p><svg height="130"></svg></div>
+      <div class="chart" id="c-price"><h3>Price of N95s at time of need</h3><p class="sub">Multiple of the normal price</p><svg height="110"></svg></div>
+      <div class="chart" id="c-adopt"><h3>Workers covered by a stockpile</h3><p class="sub">Share of all workers, by year; shaded years had a pandemic</p><svg height="150"></svg></div>
+    </div>
+  </div>
+
+  <div class="results">
+    <div class="panel" id="runresults"><div class="empty">Results appear when the run reaches its last year.</div></div>
+    <div class="panel firm" id="firmpanel"><div class="empty">Select a firm on the map to see its traits, its choices and how each strategy would have worked for it.</div></div>
+  </div>
+</section>
+
+<!-- ============================== ONE COMPANY -->
+<style>
+.cform{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px 18px}
+.cform label{display:grid;gap:4px;font-size:14px;color:var(--mute)}
+.cform label.chk{display:flex;align-items:center;gap:10px;color:var(--ink);font-size:15px;align-self:end;min-height:44px}
+.cform input[type=number]{width:100%}
+.cform input[type=checkbox]{width:22px;height:22px;accent-color:var(--accent)}
+.presets{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 0;align-items:center}
+.seg{display:inline-flex;border:1px solid var(--ink);border-radius:6px;overflow:hidden}
+.seg button{border:0;border-radius:0;min-height:38px}.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.glance td:first-child{max-width:28ch}
+</style>
+<section id="tab-company" data-view class="hide">
+  <h2 style="margin-top:20px">Examine one company</h2>
+  <p class="lead">Describe a company and run it through many simulated histories. It faces the same pandemics, smoke seasons and respirator market as the firms on the Single run tab, but its choices do not change that market. Results compare an N95 stockpile, an EHMR stockpile and no stockpile for this company alone.</p>
+  <div class="panel">
+    <div class="cform">
+      <label>Covered workers<input type="number" id="c-N" min="1" max="200000" step="1"></label>
+      <label>Compensation per hour, $<input type="number" id="c-comp" min="5" max="300" step="0.01"></label>
+      <label>Absence it absorbs before output falls, %<input type="number" id="c-tol" min="0" max="90" step="1"></label>
+      <label>Value lost per worker-day above that, &times; daily pay<input type="number" id="c-var" min="0" max="20" step="0.1"></label>
+      <label>Smoke days a year, average<input type="number" id="c-smoke" min="0" max="120" step="0.5"></label>
+      <label>Share of workers exposed on smoke days, %<input type="number" id="c-share" min="0" max="100" step="5"></label>
+      <label>How it sees pandemic risk, % of the true risk<input type="number" id="c-bias" min="1" max="500" step="5"></label>
+      <label class="chk"><input type="checkbox" id="c-routine">Uses respirators routinely (can rotate stock)</label>
+    </div>
+    <div class="presets"><span class="mute">Workforce:</span>
+      <button data-n="50">Small, 50</button><button data-n="250">Mid-size, 250</button><button data-n="2000">Large, 2,000</button><button data-n="10000">Very large, 10,000</button>
+      <button id="c-typical">Reset to typical values</button></div>
+  </div>
+  <div class="bar">
+    <label>Runs<select id="c-runs"><option>100</option><option selected>300</option><option>1000</option></select></label>
+    <label>Pandemics<select id="c-timing"><option value="weighted">Probability-weighted (recommended)</option><option value="random">At random, by annual probability</option><option value="forced">One, in a set year</option><option value="none">None</option></select></label>
+    <label id="c-yearlab" class="hide">Pandemic year<input id="c-year" type="number" min="1" max="50" value="5"></label>
+    <div class="btns"><button class="primary" id="c-run">Run</button><button id="c-stop" disabled>Stop</button></div>
+    <div class="prog" aria-hidden="true"><i id="c-prog"></i></div><span class="mute" id="c-progtxt"></span>
+  </div>
+  <p class="mute lead" id="c-market"></p>
+  <div id="cout"><div class="empty">Describe a company and press Run.</div></div>
+</section>
+
+<!-- ============================== MONTE CARLO -->
+<style>
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:14px 0}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px}
+.kpi b{display:block;font-size:30px;line-height:1.05;font-variant-numeric:tabular-nums}
+.kpi span{font-size:14px;color:var(--mute)}
+.prog{height:8px;background:var(--line);border-radius:4px;overflow:hidden;flex:1 1 160px;align-self:center}
+.prog i{display:block;height:100%;width:0;background:var(--accent)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+@media(max-width:800px){.two{grid-template-columns:minmax(0,1fr)}}
+.lead{max-width:75ch}
+</style>
+<section id="tab-montecarlo" data-view class="hide">
+  <div class="bar">
+    <label>Runs<select id="m-runs"><option>100</option><option selected>300</option><option>1000</option></select></label>
+    <label>Pandemics<select id="m-timing"><option value="weighted">Probability-weighted (recommended)</option><option value="random">At random, by annual probability</option><option value="forced">One, in a set year</option><option value="none">None</option></select></label>
+    <label id="m-yearlab" class="hide">Pandemic year<input id="m-year" type="number" min="1" max="50" value="5"></label>
+    <div class="btns"><button class="primary" id="m-run">Run</button><button id="m-stop" disabled>Stop</button></div>
+    <div class="prog" aria-hidden="true"><i id="m-prog"></i></div><span class="mute" id="m-progtxt"></span>
+  </div>
+  <p class="mute lead">Uses every setting on the Parameters tab, including how firms choose. Probability-weighted runs half the simulations with no pandemic and half with at least one, then weights them by their chances, which gives far steadier averages than waiting for rare pandemics to come up at random.</p>
+  <div id="mcout"><div class="empty">Press Run to simulate many 20-year histories.</div></div>
+</section>
+
+<!-- ============================== POLICIES -->
+<style>
+.scen{display:grid;gap:8px;margin:12px 0}
+.scen label{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 12px;min-height:52px}
+.scen input[type=checkbox]{width:20px;height:20px;accent-color:var(--accent)}
+.scen .nm{flex:1 1 260px}
+.hbar{display:grid;grid-template-columns:minmax(120px,220px) minmax(0,1fr);gap:4px 12px;align-items:center;font-size:14px;margin-top:10px}
+.hbar .track{position:relative;height:22px}
+.hbar .b{position:absolute;top:3px;height:16px;border-radius:0 4px 4px 0}
+.hbar .b.negb{border-radius:4px 0 0 4px}
+.hbar .zero{position:absolute;top:0;bottom:0;width:1px;background:var(--ink)}
+.hbar .err{position:absolute;top:10px;height:2px;background:var(--ink)}
+.hbar .v{position:absolute;top:1px;font-size:13px;white-space:nowrap}
+</style>
+<section id="tab-policies" data-view class="hide">
+  <h2 style="margin-top:20px">Which incentive gets more firms to stockpile, and at what public cost?</h2>
+  <p class="lead">Each incentive below is run against the same firms and the same pandemic histories as the status quo, with firms deciding for themselves each year. The levers follow the options in Pathway Policy&rsquo;s October 2025 report on private sector stockpiling incentives. Other settings come from the Parameters tab, with its incentives switched off for the status quo.</p>
+  <div class="scen" id="scenlist"></div>
+  <div class="bar">
+    <label>Runs per incentive<select id="p-runs"><option>40</option><option selected>100</option><option>300</option></select></label>
+    <label>Pandemics<select id="p-timing"><option value="weighted">Probability-weighted (recommended)</option><option value="forced">One, in a set year</option><option value="none">None</option><option value="random">At random</option></select></label>
+    <label id="p-yearlab" class="hide">Pandemic year<input id="p-year" type="number" min="1" max="50" value="5"></label>
+    <div class="btns"><button class="primary" id="p-run">Compare</button><button id="p-stop" disabled>Stop</button></div>
+    <div class="prog" aria-hidden="true"><i id="p-prog"></i></div><span class="mute" id="p-progtxt"></span>
+  </div>
+  <div id="pout"><div class="empty">Choose incentives and press Compare.</div></div>
+</section>
+
+<!-- ============================== PARAMETERS -->
+<style>
+details.grp{background:var(--panel);border:1px solid var(--line);border-radius:10px;margin:10px 0}
+details.grp summary{cursor:pointer;padding:14px 18px;font-weight:700;font-size:17px;min-height:44px}
+.prow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 16px;padding:10px 18px;border-top:1px solid var(--line);align-items:center}
+.prow .lab{font-size:15px}.prow .note{grid-column:1/-1;font-size:13px;color:var(--mute);margin-top:-2px}
+.prow .ctl{display:flex;gap:8px;align-items:center;justify-content:end;flex-wrap:wrap}
+.prow .unit{font-size:13px;color:var(--mute);min-width:3em}
+.prow.changed .lab::after{content:" \2022 changed";color:var(--accent);font-size:13px}
+textarea{width:100%;min-height:120px;font:13px/1.4 ui-monospace,Menlo,Consolas,monospace}
+</style>
+<section id="tab-parameters" data-view class="hide">
+  <div class="bar" style="justify-content:space-between">
+    <h2>Parameters</h2>
+    <div class="btns"><button id="r-reset">Reset all to defaults</button><button id="r-export">Copy settings</button><button id="r-import">Paste settings</button></div>
+  </div>
+  <p class="lead mute">Values marked with a Sheet key match the Base column of the project&rsquo;s cost-benefit Sheet. Changes are kept in this browser and apply to every tab.</p>
+  <div class="panel hide" id="iobox" style="margin:10px 0"><p class="mute" id="iomsg" style="margin-top:0"></p><textarea id="io" spellcheck="false"></textarea><div class="btns" style="margin-top:8px"><button class="primary hide" id="io-apply">Apply</button><button id="io-close">Close</button></div></div>
+  <div class="panel" id="sheetcheck" style="margin:12px 0"></div>
+  <div id="params"></div>
+</section>
+
+<!-- ============================== ABOUT -->
+<style>
+.prose{max-width:76ch;margin:20px 0 60px}.prose h2{margin:34px 0 10px}.prose h3{margin:22px 0 6px}
+.prose li{margin:4px 0}
+</style>
+<section id="tab-about" data-view class="hide">
+  <div class="prose" id="aboutText"></div>
+</section>
+</main>
+
+<script>
+/* PPE stockpiling agent-based model: simulation engine.
+   Firms are the agents. Each firm holds no stockpile, an N95 stockpile or a reusable
+   elastomeric (EHMR) stockpile, and is simulated under all three strategies at once
+   ("shadow" runs) so its own counterfactuals are paired on the same random events.
+   Firms without enough stock buy N95s from one shared, supply-constrained market.
+   Works in a browser (window.PPEABM) and in Node (module.exports). */
+(function (root) {
+  'use strict';
+
+  // ---------------------------------------------------------------- RNG
+  function xmur3(str) {
+    let h = 1779033703 ^ str.length;
+    for (let i = 0; i < str.length; i++) { h = Math.imul(h ^ str.charCodeAt(i), 3432918353); h = (h << 13) | (h >>> 19); }
+    return function () { h = Math.imul(h ^ (h >>> 16), 2246822507); h = Math.imul(h ^ (h >>> 13), 3266489909); return (h ^= h >>> 16) >>> 0; };
+  }
+  function sfc32(a, b, c, d) {
+    return function () {
+      a |= 0; b |= 0; c |= 0; d |= 0;
+      const t = (((a + b) | 0) + d) | 0; d = (d + 1) | 0; a = b ^ (b >>> 9); b = (c + (c << 3)) | 0;
+      c = (c << 21) | (c >>> 11); c = (c + t) | 0; return (t >>> 0) / 4294967296;
+    };
+  }
+  class Rng {
+    constructor(seed) { const s = xmur3(String(seed)); this.u = sfc32(s(), s(), s(), s()); for (let i = 0; i < 12; i++) this.u(); this._z = null; }
+    normal() {
+      if (this._z !== null) { const z = this._z; this._z = null; return z; }
+      let u, v, s; do { u = 2 * this.u() - 1; v = 2 * this.u() - 1; s = u * u + v * v; } while (s >= 1 || s === 0);
+      const m = Math.sqrt(-2 * Math.log(s) / s); this._z = v * m; return u * m;
+    }
+    poisson(l) {
+      if (!(l > 0)) return 0;
+      if (l < 30) { const L = Math.exp(-l); let k = 0, p = 1; do { k++; p *= this.u(); } while (p > L); return k - 1; }
+      const x = Math.round(l + Math.sqrt(l) * this.normal()); return x < 0 ? 0 : x;
+    }
+    binom(n, p) {
+      if (n <= 0 || p <= 0) return 0; if (p >= 1) return n;
+      if (n <= 40) { let k = 0; for (let i = 0; i < n; i++) if (this.u() < p) k++; return k; }
+      const np = n * p, nq = n - np;
+      if (np < 12) { const k = this.poisson(np); return k > n ? n : k; }
+      if (nq < 12) { const k = this.poisson(nq); return n - (k > n ? n : k); }
+      const x = Math.round(np + Math.sqrt(np * (1 - p)) * this.normal()); return x < 0 ? 0 : (x > n ? n : x);
+    }
+    tri(a, m, b) {
+      if (!(b > a)) return m; const u = this.u(), c = (m - a) / (b - a);
+      return u < c ? a + Math.sqrt(u * (b - a) * (m - a)) : b - Math.sqrt((1 - u) * (b - a) * (b - m));
+    }
+    lognormal(median, sigma) { return median * Math.exp(sigma * this.normal()); }
+    gamma(shape) {
+      if (shape < 1) return this.gamma(shape + 1) * Math.pow(this.u(), 1 / shape);
+      const d = shape - 1 / 3, c = 1 / Math.sqrt(9 * d);
+      for (;;) {
+        let x, v; do { x = this.normal(); v = 1 + c * x; } while (v <= 0); v = v * v * v;
+        const u = this.u();
+        if (u < 1 - 0.0331 * x * x * x * x) return d * v;
+        if (Math.log(u) < 0.5 * x * x + d * (1 - v + Math.log(v))) return d * v;
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------- Parameters
+  // kind: num | pct (stored as share, shown as %) | usd | int | select | bool
+  // sheet: the matching key on the cost-benefit Sheet's Inputs tab, if any.
+  const PARAMS = [
+    // Simulation
+    { key: 'n_firms', group: 'Simulation', label: 'Number of firms', value: 200, kind: 'int', min: 10, max: 2000, step: 10, unit: 'firms', note: 'Each firm is one agent.' },
+    { key: 'years', group: 'Simulation', label: 'Years simulated', value: 20, kind: 'int', min: 5, max: 50, step: 1, unit: 'years', note: 'Horizon for costs and benefits. 20 years spans whole N95 and EHMR replacement cycles.' },
+    { key: 'mode', group: 'Simulation', label: 'How firms choose a strategy', value: 'fixed', kind: 'select', options: [['fixed', 'Fixed mix (assigned at random)'], ['adaptive', 'Firms decide each year']], note: 'Fixed: firms are assigned a strategy at random and keep it. Adaptive: firms choose and re-choose when stock expires, using their own risk perception and any incentives.' },
+    { key: 'hetero', group: 'Simulation', label: 'Firms differ from one another', value: true, kind: 'bool', note: 'Off: every firm gets the Base values (useful for checking against the Sheet). On: size, wages, absenteeism tolerance, value of lost output, smoke exposure, routine respirator use and risk perception vary by firm.' },
+
+    // Strategy mix
+    { key: 'mix_n95', group: 'Strategy mix (fixed mode)', label: 'Share of firms with an N95 stockpile', value: 1 / 3, kind: 'pct', min: 0, max: 1, step: 0.01 },
+    { key: 'mix_ehmr', group: 'Strategy mix (fixed mode)', label: 'Share of firms with an EHMR stockpile', value: 1 / 3, kind: 'pct', min: 0, max: 1, step: 0.01, note: 'The rest hold no stockpile.' },
+
+    // Firm population
+    { key: 'size_median', group: 'Firms', label: 'Median firm size (covered workers)', value: 250, kind: 'int', min: 20, max: 20000, step: 10, unit: 'workers' },
+    { key: 'size_sigma', group: 'Firms', label: 'Spread of firm size (log scale)', value: 1.0, kind: 'num', min: 0, max: 2.5, step: 0.05, note: 'Lognormal sigma. 1.0 puts the middle 50% of firms between about half and twice the median.' },
+    { key: 'smoke_prone_share', group: 'Firms', label: 'Share of firms in smoke-prone regions', value: 0.5, kind: 'pct', min: 0, max: 1, step: 0.05 },
+    { key: 'routine_share', group: 'Firms', label: 'Share of firms that use respirators routinely', value: 0.15, kind: 'pct', min: 0, max: 1, step: 0.05, note: 'These firms can rotate stock into daily use before it expires (Sheet High values: 50% of N95s, 25% of EHMRs).' },
+
+    // Decisions (adaptive)
+    { key: 'init_n95', group: 'Firm decisions (adaptive mode)', label: 'Firms holding N95 stock at the start', value: 0.10, kind: 'pct', min: 0, max: 1, step: 0.01, note: 'Assumption to be checked against interviews.' },
+    { key: 'init_ehmr', group: 'Firm decisions (adaptive mode)', label: 'Firms holding EHMR stock at the start', value: 0.02, kind: 'pct', min: 0, max: 1, step: 0.01 },
+    { key: 'perc_median', group: 'Firm decisions (adaptive mode)', label: 'Typical perceived pandemic risk, as a share of the true risk', value: 0.5, kind: 'pct', min: 0.05, max: 3, step: 0.05, note: 'Assumption. Below 100% means firms underrate the risk, as the interview guide expects after COVID-era urgency faded.' },
+    { key: 'perc_sigma', group: 'Firm decisions (adaptive mode)', label: 'Spread of perceived risk across firms (log scale)', value: 0.75, kind: 'num', min: 0, max: 2, step: 0.05 },
+    { key: 'sal_boost', group: 'Firm decisions (adaptive mode)', label: 'Perceived risk right after a pandemic, as a multiple', value: 3, kind: 'num', min: 1, max: 10, step: 0.5, note: 'Assumption: risk salience jumps after an event, then fades.' },
+    { key: 'sal_degraded', group: 'Firm decisions (adaptive mode)', label: 'Extra multiple for firms whose operations were disrupted', value: 1.5, kind: 'num', min: 1, max: 5, step: 0.25 },
+    { key: 'sal_halflife', group: 'Firm decisions (adaptive mode)', label: 'Half-life of that boost', value: 3, kind: 'num', min: 0.5, max: 20, step: 0.5, unit: 'years' },
+    { key: 'review_rate', group: 'Firm decisions (adaptive mode)', label: 'Chance a firm without stock reconsiders in a given year', value: 0.25, kind: 'pct', min: 0, max: 1, step: 0.05, note: 'Firms with stock reconsider when it expires (N95s) or when facepieces expire (EHMRs).' },
+    { key: 'choice_noise', group: 'Firm decisions (adaptive mode)', label: 'Decision noise', value: 10, kind: 'usd', min: 1, max: 200, step: 1, unit: '$/worker/yr', note: 'Logit scale. Firms first choose whether to stockpile, then which type. Larger values make choices less driven by expected net benefit.' },
+    { key: 'inertia', group: 'Firm decisions (adaptive mode)', label: 'Preference for keeping the current choice', value: 10, kind: 'usd', min: 0, max: 200, step: 1, unit: '$/worker/yr' },
+    { key: 'recognition', group: 'Firm decisions (adaptive mode)', label: 'Share of willingness and continuity benefits firms count', value: 0.25, kind: 'pct', min: 0, max: 1, step: 0.05, note: 'Calibration assumption. Firms may not credit fear-driven absence or disruption when they decide; 25% keeps adoption low without incentives, as the Pathway Policy report and the literature describe. Outcomes always count the full benefit.' },
+    { key: 'ehmr_penalty', group: 'Firm decisions (adaptive mode)', label: 'Reluctance toward unfamiliar EHMRs', value: 0, kind: 'usd', min: 0, max: 200, step: 1, unit: '$/worker/yr' },
+    { key: 'peer_bonus', group: 'Firm decisions (adaptive mode)', label: 'Peer effect when every other firm stockpiles', value: 0, kind: 'usd', min: 0, max: 200, step: 1, unit: '$/worker/yr', note: 'Scaled by the share of workers already covered.' },
+    { key: 'peak_days', group: 'Firm decisions (adaptive mode)', label: 'Working days at peak (firms’ own estimate)', value: 20, kind: 'num', min: 0, max: 60, step: 1, unit: 'days', sheet: 'peak_days' },
+
+    // Policy
+    { key: 'subsidy_rate', group: 'Incentives and rules', label: 'Purchase subsidy or tax credit', value: 0, kind: 'pct', min: 0, max: 1, step: 0.05, note: 'Share of stockpile purchases paid by government.' },
+    { key: 'subsidy_target', group: 'Incentives and rules', label: 'Subsidy applies to', value: 'both', kind: 'select', options: [['both', 'N95 and EHMR'], ['ehmr', 'EHMR only'], ['n95', 'N95 only']] },
+    { key: 'credit', group: 'Incentives and rules', label: 'Annual credit per covered worker (e.g., insurance premium credit)', value: 0, kind: 'usd', min: 0, max: 200, step: 1, unit: '$/worker/yr' },
+    { key: 'loan_on', group: 'Incentives and rules', label: 'Low-interest loans for stockpile purchases', value: false, kind: 'bool', note: 'Modeled as the equivalent subsidy: the value of paying over the shelf life at the loan rate instead of the firm’s discount rate.' },
+    { key: 'loan_rate', group: 'Incentives and rules', label: 'Loan interest rate', value: 0.01, kind: 'pct', min: 0, max: 0.2, step: 0.005 },
+    { key: 'buyback', group: 'Incentives and rules', label: 'Buyback of unused stock at expiry (market guarantee), share of price', value: 0, kind: 'pct', min: 0, max: 1, step: 0.05, note: 'Government reimburses firms for stock that expires unused, as Pathway Policy describes for a BioShield-style guarantee.' },
+    { key: 'mandate_size', group: 'Incentives and rules', label: 'Mandate: firms at or above this size must stockpile (0 = off)', value: 0, kind: 'int', min: 0, max: 20000, step: 50, unit: 'workers', note: 'Stands in for a worker protection standard, agency rule or state requirement.' },
+    { key: 'mandate_compliance', group: 'Incentives and rules', label: 'Mandate compliance', value: 0.9, kind: 'pct', min: 0, max: 1, step: 0.05 },
+    { key: 'legal_cost', group: 'Incentives and rules', label: 'Expected legal cost per work-acquired case', value: 0, kind: 'usd', min: 0, max: 100000, step: 500, unit: '$/case', note: 'Assumption; 0 by default because no estimate is in hand. Paid by every firm unless the liability shield applies.' },
+    { key: 'liability_shield', group: 'Incentives and rules', label: 'Liability shield for firms that hold a stockpile', value: false, kind: 'bool' },
+    { key: 'vmi_on', group: 'Incentives and rules', label: 'N95 subscription (vendor-managed inventory) available', value: false, kind: 'bool', note: 'The firm pays an annual fee; the vendor stores and rotates the N95s, so nothing expires on the firm’s books. Respirators used in an event or on smoke days are still paid for.' },
+    { key: 'vmi_fee', group: 'Incentives and rules', label: 'Subscription fee, share of stock value per year', value: 0.15, kind: 'pct', min: 0, max: 1, step: 0.01, note: 'Assumption: the vendor’s cost of capital, storage and handling.' },
+
+    // Market
+    { key: 'market_mode', group: 'Respirator market during a pandemic', label: 'Market model', value: 'shared', kind: 'select', options: [['shared', 'Shared market: supply and price respond to demand'], ['fixed', 'Fixed, as in the Sheet']], note: 'Fixed uses the Sheet’s share obtainable and price multiple for every firm.' },
+    { key: 'supply_start', group: 'Respirator market during a pandemic', label: 'Supply on day 1, as a share of all firms’ daily need', value: 0.05, kind: 'pct', min: 0, max: 2, step: 0.01, note: 'What reaches these firms after healthcare is served. Assumption; with the defaults a firm with no stock obtains about 25% of its need over the event, near the Sheet’s 20%.' },
+    { key: 'supply_end', group: 'Respirator market during a pandemic', label: 'Supply after ramp-up, as a share of daily need', value: 0.40, kind: 'pct', min: 0, max: 3, step: 0.01 },
+    { key: 'ramp_days', group: 'Respirator market during a pandemic', label: 'Working days for supply to ramp up', value: 105, kind: 'int', min: 1, max: 400, step: 5, unit: 'days', note: 'Blueprint Biosecurity: domestic makers could take up to five months to meet a demand spike.' },
+    { key: 'price_cap', group: 'Respirator market during a pandemic', label: 'Highest price multiple when nothing can be supplied', value: 6, kind: 'num', min: 1, max: 30, step: 0.5, unit: 'x', note: 'Price multiple = 1 + (cap − 1) × unmet share of demand. At 20% fill this gives 5x, the Sheet’s value.' },
+    { key: 'allocation', group: 'Respirator market during a pandemic', label: 'Who gets scarce supply', value: 'prorata', kind: 'select', options: [['prorata', 'Everyone gets the same share'], ['largeFirst', 'Largest buyers first']] },
+    { key: 'f0', group: 'Respirator market during a pandemic', label: 'Share of need obtainable without a stockpile (fixed market)', value: 0.2, kind: 'pct', min: 0, max: 1, step: 0.05, sheet: 'f0' },
+    { key: 'mult_surge', group: 'Respirator market during a pandemic', label: 'Price multiple at time of need (fixed market)', value: 5, kind: 'num', min: 1, max: 30, step: 0.5, unit: 'x', sheet: 'mult_surge' },
+
+    // Pandemic
+    { key: 'p_event', group: 'Pandemic', label: 'Annual probability of a severe respiratory pandemic', value: 0.02, kind: 'pct', min: 0, max: 0.5, step: 0.005, sheet: 'p_event' },
+    { key: 'D_event', group: 'Pandemic', label: 'Working days respirators are needed per event', value: 120, kind: 'int', min: 20, max: 500, step: 5, unit: 'days', sheet: 'D_event' },
+    { key: 'waves', group: 'Pandemic', label: 'Number of waves', value: 2, kind: 'int', min: 1, max: 4, step: 1, note: 'OSHA 2008 planned for two 12-week waves.' },
+    { key: 'peak_ratio', group: 'Pandemic', label: 'Peak-to-average absenteeism', value: 2, kind: 'num', min: 1.1, max: 6, step: 0.1, sheet: 'peak_ratio', note: 'Sets how sharply each wave peaks. Illness, fear-driven and other absence all follow the wave.' },
+    { key: 'vary_severity', group: 'Pandemic', label: 'Attack rate varies from event to event', value: true, kind: 'bool', note: 'Drawn from a triangular distribution between the Sheet’s Low and High values, peaking at Base.' },
+    { key: 'AR', group: 'Pandemic', label: 'Clinical attack rate among working adults, without respirators', value: 0.2, kind: 'pct', min: 0.01, max: 0.9, step: 0.01, sheet: 'AR' },
+    { key: 'AR_lo', group: 'Pandemic', label: 'Lowest attack rate', value: 0.1, kind: 'pct', min: 0, max: 0.9, step: 0.01 },
+    { key: 'AR_hi', group: 'Pandemic', label: 'Highest attack rate', value: 0.35, kind: 'pct', min: 0, max: 0.95, step: 0.01 },
+    { key: 'w_share', group: 'Pandemic', label: 'Share of worker infections acquired at work', value: 0.3, kind: 'pct', min: 0, max: 1, step: 0.05, sheet: 'w_share' },
+    { key: 'days_case', group: 'Pandemic', label: 'Workdays lost per clinical case', value: 7, kind: 'int', min: 1, max: 30, step: 1, unit: 'days', sheet: 'days_case' },
+    { key: 'eff_n95', group: 'Pandemic', label: 'N95: protection against work-acquired infection while worn', value: 0.7, kind: 'pct', min: 0, max: 1, step: 0.05, sheet: 'eff_n95' },
+    { key: 'eff_ehmr', group: 'Pandemic', label: 'EHMR: protection against work-acquired infection while worn', value: 0.75, kind: 'pct', min: 0, max: 1, step: 0.05, sheet: 'eff_ehmr' },
+    { key: 'adh_n95', group: 'Pandemic', label: 'N95: share of exposure time actually worn', value: 0.8, kind: 'pct', min: 0, max: 1, step: 0.05, sheet: 'adh_n95' },
+    { key: 'adh_ehmr', group: 'Pandemic', label: 'EHMR: share of exposure time actually worn', value: 0.7, kind: 'pct', min: 0, max: 1, step: 0.05, sheet: 'adh_ehmr' },
+    { key: 'W0', group: 'Pandemic', label: 'Willingness to work without assured protection', value: 0.65, kind: 'pct', min: 0, max: 1, step: 0.01, sheet: 'W0' },
+    { key: 'OR_n95', group: 'Pandemic', label: 'Odds ratio for willingness with assured N95s', value: 2, kind: 'num', min: 1, max: 10, step: 0.1, sheet: 'OR_n95' },
+    { key: 'OR_ehmr', group: 'Pandemic', label: 'Odds ratio for willingness with assured EHMRs', value: 2, kind: 'num', min: 1, max: 10, step: 0.1, sheet: 'OR_ehmr' },
+    { key: 'conv', group: 'Pandemic', label: 'Share of stated unwillingness that becomes absence', value: 0.3, kind: 'pct', min: 0, max: 1, step: 0.05, sheet: 'conv' },
+    { key: 'other_abs', group: 'Pandemic', label: 'Other event absenteeism (caregiving, closures), average', value: 0.05, kind: 'pct', min: 0, max: 0.5, step: 0.01, sheet: 'other_abs' },
+    { key: 'tol', group: 'Pandemic', label: 'Absenteeism a firm absorbs before output falls (typical)', value: 0.15, kind: 'pct', min: 0, max: 0.6, step: 0.01, sheet: 'tol', note: 'Varies by firm between the Sheet’s Low (10%) and High (25%) when firms differ.' },
+    { key: 'var_mult', group: 'Pandemic', label: 'Value lost per worker-day above that level, x daily pay (typical)', value: 3, kind: 'num', min: 0, max: 15, step: 0.5, unit: 'x', sheet: 'var_mult', note: 'Varies by firm between 1.5 and 6 when firms differ.' },
+    { key: 'wc_rate', group: 'Pandemic', label: 'Share of work-acquired cases that become paid comp claims', value: 0.1, kind: 'pct', min: 0, max: 1, step: 0.01, sheet: 'wc_rate' },
+    { key: 'wc_cost', group: 'Pandemic', label: 'Average paid workers’ comp claim', value: 9600, kind: 'usd', min: 0, max: 100000, step: 100, unit: '$/claim', sheet: 'wc_cost' },
+
+    // Economics
+    { key: 'comp_hr', group: 'Wages and discounting', label: 'Employer compensation cost per hour (typical)', value: 46.89, kind: 'usd', min: 5, max: 200, step: 0.01, unit: '$/hour', sheet: 'comp_hr', note: 'BLS ECEC, June 2026. Varies by firm between $25.20 and $54.00 when firms differ.' },
+    { key: 'hours_day', group: 'Wages and discounting', label: 'Paid hours per workday', value: 8, kind: 'num', min: 1, max: 24, step: 0.5, unit: 'hours', sheet: 'hours_day' },
+    { key: 'prod_mult', group: 'Wages and discounting', label: 'Output value of a worker-day, x compensation', value: 1.25, kind: 'num', min: 0.5, max: 5, step: 0.05, unit: 'x', sheet: 'prod_mult' },
+    { key: 'disc', group: 'Wages and discounting', label: 'Discount rate (real, annual)', value: 0.07, kind: 'pct', min: 0, max: 0.3, step: 0.005, sheet: 'disc' },
+
+    // Stockpile
+    { key: 'p_n95', group: 'Stockpile design and costs', label: 'N95 unit price', value: 1, kind: 'usd', min: 0.1, max: 10, step: 0.05, unit: '$/unit', sheet: 'p_n95' },
+    { key: 'p_face', group: 'Stockpile design and costs', label: 'EHMR facepiece price', value: 30, kind: 'usd', min: 1, max: 300, step: 1, unit: '$/unit', sheet: 'p_face' },
+    { key: 'p_filt', group: 'Stockpile design and costs', label: 'P100 filter pair price', value: 12, kind: 'usd', min: 1, max: 100, step: 0.5, unit: '$/pair', sheet: 'p_filt' },
+    { key: 'L_n95', group: 'Stockpile design and costs', label: 'N95 shelf life', value: 5, kind: 'int', min: 1, max: 20, step: 1, unit: 'years', sheet: 'L_n95' },
+    { key: 'L_face', group: 'Stockpile design and costs', label: 'EHMR facepiece shelf life', value: 10, kind: 'int', min: 1, max: 30, step: 1, unit: 'years', sheet: 'L_face' },
+    { key: 'L_filt', group: 'Stockpile design and costs', label: 'P100 filter shelf life', value: 5, kind: 'int', min: 1, max: 20, step: 1, unit: 'years', sheet: 'L_filt' },
+    { key: 'v_n95', group: 'Stockpile design and costs', label: 'Storage volume per N95, cased', value: 0.0075, kind: 'num', min: 0.001, max: 0.05, step: 0.0005, unit: 'cu ft', sheet: 'v_n95' },
+    { key: 'v_face', group: 'Stockpile design and costs', label: 'Storage volume per boxed EHMR facepiece', value: 0.09, kind: 'num', min: 0.01, max: 0.5, step: 0.01, unit: 'cu ft', sheet: 'v_face' },
+    { key: 'v_filt', group: 'Stockpile design and costs', label: 'Storage volume per filter pair', value: 0.012, kind: 'num', min: 0.001, max: 0.1, step: 0.001, unit: 'cu ft', sheet: 'v_filt' },
+    { key: 'c_store', group: 'Stockpile design and costs', label: 'Warehouse storage cost', value: 5.52, kind: 'usd', min: 0, max: 30, step: 0.01, unit: '$/cu ft/yr', sheet: 'c_store' },
+    { key: 'mgmt', group: 'Stockpile design and costs', label: 'Inventory management and insurance', value: 0.02, kind: 'pct', min: 0, max: 0.2, step: 0.005, unit: 'of stock value/yr', sheet: 'mgmt' },
+    { key: 'Ds_n95', group: 'Stockpile design and costs', label: 'Days of protection stocked, N95', value: 120, kind: 'int', min: 10, max: 500, step: 5, unit: 'days', sheet: 'Ds_n95' },
+    { key: 'Ds_ehmr', group: 'Stockpile design and costs', label: 'Days of protection stocked, EHMR', value: 120, kind: 'int', min: 10, max: 500, step: 5, unit: 'days', sheet: 'Ds_ehmr' },
+    { key: 'n95_day', group: 'Stockpile design and costs', label: 'N95s used per worker per day', value: 1, kind: 'num', min: 0.25, max: 6, step: 0.25, unit: 'units', sheet: 'n95_day' },
+    { key: 'filt_days', group: 'Stockpile design and costs', label: 'Working days per P100 filter pair', value: 40, kind: 'int', min: 1, max: 200, step: 1, unit: 'days', sheet: 'filt_days' },
+    { key: 'spare', group: 'Stockpile design and costs', label: 'Extra EHMR facepieces for sizing and breakage', value: 0.1, kind: 'pct', min: 0, max: 1, step: 0.01, sheet: 'spare' },
+    { key: 'c_med', group: 'Stockpile design and costs', label: 'Medical evaluation per worker', value: 29, kind: 'usd', min: 0, max: 300, step: 1, unit: '$/worker', sheet: 'c_med' },
+    { key: 'c_fit', group: 'Stockpile design and costs', label: 'Fit test per worker', value: 35, kind: 'usd', min: 0, max: 300, step: 1, unit: '$/worker', sheet: 'c_fit' },
+    { key: 't_train', group: 'Stockpile design and costs', label: 'Training time per worker', value: 0.5, kind: 'num', min: 0, max: 8, step: 0.25, unit: 'hours', sheet: 't_train' },
+    { key: 'ready', group: 'Stockpile design and costs', label: 'Share of workers kept fit-tested every year', value: 0, kind: 'pct', min: 0, max: 1, step: 0.05, sheet: 'ready' },
+    { key: 'reeval', group: 'Stockpile design and costs', label: 'Years between medical re-evaluations', value: 5, kind: 'num', min: 1, max: 20, step: 1, unit: 'years', sheet: 'reeval' },
+    { key: 'fixed_firm_cost', group: 'Stockpile design and costs', label: 'Fixed cost per company of running a stockpile', value: 0, kind: 'usd', min: 0, max: 100000, step: 100, unit: '$/company/yr', note: 'Assumption; $0 by default. Costs that do not grow with the workforce, such as administering the program or a minimum storage lease. Above $0, stockpiling costs small firms more per worker.' },
+    { key: 't_clean', group: 'Stockpile design and costs', label: 'EHMR cleaning time per worker per day', value: 3, kind: 'num', min: 0, max: 30, step: 0.5, unit: 'minutes', sheet: 't_clean' },
+
+    // Smoke
+    { key: 'smoke_days_prone', group: 'Wildfire smoke', label: 'Smoke days a year in a smoke-prone region (average)', value: 6, kind: 'num', min: 0, max: 60, step: 0.5, unit: 'days', note: 'With half of firms smoke-prone, the average firm sees 3 days, the Sheet’s Base.' },
+    { key: 'smoke_cv', group: 'Wildfire smoke', label: 'Year-to-year variation in smoke (coefficient of variation)', value: 0.8, kind: 'num', min: 0, max: 3, step: 0.1 },
+    { key: 'smoke_share', group: 'Wildfire smoke', label: 'Share of covered workers exposed on smoke days (typical)', value: 0.5, kind: 'pct', min: 0, max: 1, step: 0.05, sheet: 'smoke_share' },
+    { key: 'smoke_loss', group: 'Wildfire smoke', label: 'Output lost per exposed worker per smoke day', value: 0.063, kind: 'num', min: 0, max: 0.5, step: 0.001, unit: 'share of a day', sheet: 'smoke_loss' },
+    { key: 'smoke_avert', group: 'Wildfire smoke', label: 'Share of that loss a respirator prevents', value: 0.3, kind: 'pct', min: 0, max: 1, step: 0.05, sheet: 'smoke_avert' },
+    { key: 'smoke_filt', group: 'Wildfire smoke', label: 'Smoke days per P100 filter pair', value: 10, kind: 'num', min: 1, max: 60, step: 1, unit: 'days', sheet: 'smoke_filt' },
+
+    // Society
+    { key: 'med_cost', group: 'Societal perspective', label: 'Medical cost per clinical case', value: 1000, kind: 'usd', min: 0, max: 50000, step: 50, unit: '$/case', sheet: 'med_cost' },
+    { key: 'cfr', group: 'Societal perspective', label: 'Deaths per clinical case, working-age', value: 0.002, kind: 'pct', min: 0, max: 0.1, step: 0.0005, sheet: 'cfr' },
+    { key: 'vsl', group: 'Societal perspective', label: 'Value per statistical life', value: 13600000, kind: 'usd', min: 0, max: 50000000, step: 100000, unit: '$', sheet: 'vsl' },
+    { key: 'onward', group: 'Societal perspective', label: 'Further cases per work-acquired case', value: 0.5, kind: 'num', min: 0, max: 5, step: 0.1, unit: 'cases', sheet: 'onward' }
+  ];
+
+  function defaults() { const P = {}; for (const p of PARAMS) P[p.key] = p.value; return P; }
+
+  // ---------------------------------------------------------------- Sheet formulas
+  // Reproduces the cost-benefit Sheet (Model tab, column D) for one worker. Firms use it,
+  // with their own traits and perceived risk, to decide; the app also shows it for reference.
+  function sheetCalc(P, t, p, f0, mult, recog, inc) {
+    if (recog === undefined) recog = 1;
+    inc = Object.assign({ sub: [0, 0, 0], subFilt: 0, subPlain: [0, 0, 0], buyback: 0, credit: 0, legal: 0, shield: false, vmi: false }, inc || {});
+    const comp = t.comp_hr, day_comp = comp * P.hours_day, day_val = day_comp * P.prod_mult, r = P.disc;
+    const crf = L => (r > 0 ? r / (1 - Math.pow(1 + r, -L)) : 1 / L);
+    const ready_ann = P.ready * (P.c_fit + P.t_train * comp + P.c_med / P.reeval) + (P.fixed_firm_cost && t.N ? P.fixed_firm_cost / t.N : 0);
+    const onboard = (1 - P.ready) * (P.c_med + P.c_fit + P.t_train * comp);
+    const D = P.D_event, sd = t.smoke_days, ss = t.smoke_share;
+    const odds0 = P.W0 / (1 - P.W0);
+    const W1n = odds0 * P.OR_n95 / (1 + odds0 * P.OR_n95), W1e = odds0 * P.OR_ehmr / (1 + odds0 * P.OR_ehmr);
+    const b_jit = D * f0 * P.n95_day * P.p_n95 * mult;
+    const b_pi = P.eff_n95 * P.adh_n95 * f0;
+    const b_W = P.W0 + (W1n - P.W0) * f0, b_fear = (1 - b_W) * P.conv;
+    const b_ill = P.AR * (1 - P.w_share * b_pi) * P.days_case / D;
+    const b_peak = Math.min(1, (b_ill + b_fear + P.other_abs) * P.peak_ratio);
+    const b_loss = P.peak_days * Math.max(0, b_peak - t.tol) * t.var_mult * day_comp;
+    const b_work = P.AR * P.w_share * (1 - b_pi);
+    const out = {};
+    // N95
+    {
+      const rot = t.rot_n95, units = P.Ds_n95 * P.n95_day, init = units * P.p_n95, vol = units * P.v_n95;
+      const cov = Math.min(1, P.Ds_n95 / D), share = cov + (1 - cov) * f0;
+      const sub = inc.sub[1];
+      let cap, store, mg;
+      if (inc.vmi) { cap = P.vmi_fee * init * (1 - inc.subPlain[1]); store = 0; mg = 0; }
+      else {
+        cap = init * (rot * r + (1 - rot) * crf(P.L_n95)) * (1 - sub) - inc.buyback * init * (1 - rot) * (crf(P.L_n95) - r);
+        store = vol * P.c_store; mg = init * P.mgmt;
+      }
+      const jit = D * (1 - cov) * f0 * P.n95_day * P.p_n95 * mult;
+      const replen = Math.min(P.Ds_n95, D) * P.n95_day * P.p_n95 * (1 - sub);
+      const evc = onboard + replen, smc = sd * ss * P.p_n95 * (1 - sub);
+      const fixed = cap + store + mg + ready_ann, cost = fixed + p * evc + smc;
+      const pi = P.eff_n95 * P.adh_n95 * share, cases = P.AR * P.w_share * (pi - b_pi);
+      const Bdays = cases * P.days_case * day_val, Bwc = cases * P.wc_rate * P.wc_cost;
+      const W = P.W0 + (W1n - P.W0) * share, fear = (1 - W) * P.conv;
+      const Bwill = (b_fear - fear) * D * day_val;
+      const ill = P.AR * (1 - P.w_share * pi) * P.days_case / D, peak = Math.min(1, (ill + fear + P.other_abs) * P.peak_ratio);
+      const loss = P.peak_days * Math.max(0, peak - t.tol) * t.var_mult * day_comp, Bcont = b_loss - loss;
+      const Bjit = b_jit - jit;
+      const Blegal = inc.legal * (b_work - (inc.shield ? 0 : P.AR * P.w_share * (1 - pi)));
+      const Bev = Bdays + Bwc + recog * (Bwill + Bcont) + Bjit + Blegal;
+      const Bsm = sd * ss * P.smoke_loss * P.smoke_avert * P.eff_n95 * P.adh_n95 * day_val;
+      const benefit = p * Bev + Bsm + inc.credit;
+      out.n95 = { net: benefit - cost, cost, benefit, fixed, eventCost: evc, eventBenefit: Bev, smokeB: Bsm, smokeC: smc, cap,
+        Bdays, Bwc, Bwill, Bcont, Bjit, Blegal, cases, peak, init, vol };
+    }
+    // EHMR
+    {
+      const rot = t.rot_ehmr, faces = 1 + P.spare, fpw = Math.ceil(P.Ds_ehmr / P.filt_days - 1e-9), filt = fpw;
+      const faceVal = faces * P.p_face, filtVal = filt * P.p_filt, init = faceVal + filtVal, vol = faces * P.v_face + filt * P.v_filt;
+      const cov = Math.min(1, fpw * P.filt_days / D), share = cov + (1 - cov) * f0;
+      const sF = inc.sub[2], sP = inc.subFilt;
+      const cap = faceVal * (rot * r + (1 - rot) * crf(P.L_face)) * (1 - sF) + filtVal * (rot * r + (1 - rot) * crf(P.L_filt)) * (1 - sP)
+        - inc.buyback * (1 - rot) * (faceVal * (crf(P.L_face) - r) + filtVal * (crf(P.L_filt) - r));
+      const store = vol * P.c_store, mg = init * P.mgmt;
+      const jit = D * (1 - cov) * f0 / P.filt_days * P.p_filt * mult;
+      const replen = Math.min(fpw, D / P.filt_days) * P.p_filt * (1 - sP);
+      const clean = D * share * P.t_clean / 60 * comp;
+      const evc = onboard + replen + clean;
+      const smc = sd * ss * (P.p_filt / P.smoke_filt * (1 - sP) + P.t_clean / 60 * comp) + (sd > 0 ? ss * (1 - P.ready) * P.c_med / P.reeval : 0);
+      const fixed = cap + store + mg + ready_ann, cost = fixed + p * evc + smc;
+      const pi = P.eff_ehmr * P.adh_ehmr * share, cases = P.AR * P.w_share * (pi - b_pi);
+      const Bdays = cases * P.days_case * day_val, Bwc = cases * P.wc_rate * P.wc_cost;
+      const W = P.W0 + (W1e - P.W0) * share, fear = (1 - W) * P.conv;
+      const Bwill = (b_fear - fear) * D * day_val;
+      const ill = P.AR * (1 - P.w_share * pi) * P.days_case / D, peak = Math.min(1, (ill + fear + P.other_abs) * P.peak_ratio);
+      const loss = P.peak_days * Math.max(0, peak - t.tol) * t.var_mult * day_comp, Bcont = b_loss - loss;
+      const Bjit = b_jit - jit;
+      const Blegal = inc.legal * (b_work - (inc.shield ? 0 : P.AR * P.w_share * (1 - pi)));
+      const Bev = Bdays + Bwc + recog * (Bwill + Bcont) + Bjit + Blegal;
+      const Bsm = sd * ss * P.smoke_loss * P.smoke_avert * P.eff_ehmr * P.adh_ehmr * day_val;
+      const benefit = p * Bev + Bsm + inc.credit;
+      out.ehmr = { net: benefit - cost, cost, benefit, fixed, eventCost: evc, eventBenefit: Bev, smokeB: Bsm, smokeC: smc, cap,
+        Bdays, Bwc, Bwill, Bcont, Bjit, Blegal, cases, peak, init, vol };
+    }
+    out.baselinePeak = b_peak;
+    // break-even annual pandemic probability, as on the Sheet
+    for (const k of ['n95', 'ehmr']) { const o = out[k]; o.pstar = (o.eventBenefit - o.eventCost) > 0 ? Math.max(0, (o.fixed + o.smokeC - o.smokeB - inc.credit) / (o.eventBenefit - o.eventCost)) : NaN; }
+    return out;
+  }
+  function sheetTraits(P) {
+    return { comp_hr: P.comp_hr, tol: P.tol, var_mult: P.var_mult, smoke_days: P.smoke_days_prone * P.smoke_prone_share,
+      smoke_share: P.smoke_share, rot_n95: 0, rot_ehmr: 0 };
+  }
+
+  // Each wave follows sin(pi x)^(2k). Its peak-to-average ratio is sqrt(pi) G(k+1) / G(k+1/2);
+  // solve for the k that gives the requested ratio (k = 1 gives a ratio of 2).
+  function lgamma(x) { // Lanczos
+    const c = [76.18009172947146, -86.50532032941677, 24.01409824083091, -1.231739572450155, 0.1208650973866179e-2, -0.5395239384953e-5];
+    let y = x, tmp = x + 5.5; tmp -= (x + 0.5) * Math.log(tmp); let ser = 1.000000000190015;
+    for (let j = 0; j < 6; j++) ser += c[j] / ++y; return -tmp + Math.log(2.5066282746310005 * ser / x);
+  }
+  function waveRatio(k) { return Math.exp(0.5 * Math.log(Math.PI) + lgamma(k + 1) - lgamma(k + 0.5)); }
+  function shapePower(ratio) {
+    if (!(ratio > 1.0001)) return 0.0001;
+    let lo = 0.0001, hi = 200; for (let i = 0; i < 80; i++) { const m = (lo + hi) / 2; if (waveRatio(m) < ratio) lo = m; else hi = m; }
+    return (lo + hi) / 2;
+  }
+
+  // ---------------------------------------------------------------- Accounts
+  // Present-value accumulators (0-14) and undiscounted counters (15+).
+  const A = {
+    PURCH: 0, HOLD: 1, CREDIT: 2, EVOPS: 3, ABS: 4, CONT: 5, WC: 6, SMOPS: 7, SMLOSS: 8, RESID: 9, LEGAL: 10, BUYBACK: 11,
+    GOVSUB: 12, GOVCRED: 13, GOVBUY: 14, MED: 15, DEATH: 16, ONWARD: 17, NPV: 18,
+    CASES: 18, WCASES: 19, ABSDAYS: 20, DEGDAYS: 21, DEATHS: 22, MKTUNITS: 23, WRITEOFF: 24, PROTDAYS: 25, EXPOSDAYS: 26, N: 27
+  };
+  const EMP_CATS = [A.PURCH, A.HOLD, A.CREDIT, A.EVOPS, A.ABS, A.CONT, A.WC, A.SMOPS, A.SMLOSS, A.RESID, A.LEGAL, A.BUYBACK];
+  function employerTotal(a) { let s = 0; for (const k of EMP_CATS) s += a[k]; return s; }
+  // Society: remove transfers (comp claims, legal payouts, credits, buybacks), add back subsidies, add health costs.
+  function societalTotal(a) { return employerTotal(a) - a[A.WC] - a[A.LEGAL] - a[A.CREDIT] - a[A.BUYBACK] + a[A.GOVSUB] + a[A.MED] + a[A.DEATH] + a[A.ONWARD]; }
+  function govTotal(a) { return a[A.GOVSUB] + a[A.GOVCRED] + a[A.GOVBUY]; }
+
+  const STRATS = ['none', 'n95', 'ehmr'];
+
+  // ---------------------------------------------------------------- Incentives
+  const crfOf = (rate, L) => (rate > 0 ? rate / (1 - Math.pow(1 + rate, -L)) : 1 / L);
+  // share of a purchase the government bears: subsidy or tax credit, plus the subsidy value of a cheap loan
+  function subRateOf(P, s, L) {
+    if (s === 0) return 0;
+    let sub = 0;
+    if (P.subsidy_target === 'both' || (P.subsidy_target === 'ehmr' && s === 2) || (P.subsidy_target === 'n95' && s === 1)) sub = P.subsidy_rate;
+    const loan = P.loan_on && L ? Math.max(0, 1 - crfOf(P.loan_rate, L) / crfOf(P.disc, L)) : 0;
+    return 1 - (1 - sub) * (1 - loan);
+  }
+  function incentivesOf(P) {
+    return { sub: [0, subRateOf(P, 1, P.L_n95), subRateOf(P, 2, P.L_face)], subFilt: subRateOf(P, 2, P.L_filt), subPlain: [0, subRateOf(P, 1), subRateOf(P, 2)],
+      buyback: P.buyback, credit: P.credit, legal: P.legal_cost, shield: P.liability_shield, vmi: P.vmi_on };
+  }
+
+  // ---------------------------------------------------------------- One company
+  // t: {N, comp_hr, tol, var_mult, smokeMean, smoke_share, routine, bias}
+  function companySpec(P, t) {
+    const N = t.N, rotN = t.routine ? 0.5 : 0, rotE = t.routine ? 0.25 : 0;
+    const units = N * P.Ds_n95 * P.n95_day, nVal = units * P.p_n95, nVol = units * P.v_n95;
+    const faces = Math.ceil(N * (1 + P.spare) - 1e-9), fpw = Math.ceil(P.Ds_ehmr / P.filt_days - 1e-9), pairs = N * fpw;
+    const faceVal = faces * P.p_face, filtVal = pairs * P.p_filt, eVal = faceVal + filtVal, eVol = faces * P.v_face + pairs * P.v_filt;
+    const ready = N * P.ready * (P.c_fit + P.t_train * t.comp_hr + P.c_med / P.reeval) + (P.fixed_firm_cost || 0), r = P.disc;
+    return {
+      n95: { units, upfront: nVal, vol: nVol, pallets: nVol / 55, hold: P.vmi_on ? P.vmi_fee * nVal + ready : nVol * P.c_store + nVal * P.mgmt + ready,
+        replace: P.vmi_on ? 0 : nVal * (rotN * r + (1 - rotN) * crfOf(r, P.L_n95)) },
+      ehmr: { faces, pairs, units: faces + pairs, upfront: eVal, vol: eVol, pallets: eVol / 55, hold: eVol * P.c_store + eVal * P.mgmt + ready,
+        replace: faceVal * (rotE * r + (1 - rotE) * crfOf(r, P.L_face)) + filtVal * (rotE * r + (1 - rotE) * crfOf(r, P.L_filt)) },
+      onboard: N * (1 - P.ready) * (P.c_med + P.c_fit + P.t_train * t.comp_hr)
+    };
+  }
+  // what the company itself would estimate and choose, the way firms decide in adaptive mode
+  function companyView(P, t) {
+    const tr = { N: t.N, comp_hr: t.comp_hr, tol: t.tol, var_mult: t.var_mult, smoke_days: t.smokeMean, smoke_share: t.smoke_share, rot_n95: t.routine ? 0.5 : 0, rot_ehmr: t.routine ? 0.25 : 0 };
+    const inc = incentivesOf(P);
+    const perceived = sheetCalc(P, tr, P.p_event * t.bias, P.f0, P.mult_surge, P.recognition, inc);
+    const full = sheetCalc(P, tr, P.p_event, P.f0, P.mult_surge, 1, inc);
+    const U1 = perceived.n95.net, U2 = perceived.ehmr.net - P.ehmr_penalty, best = Math.max(U1, U2), sig = Math.max(1e-6, P.choice_noise);
+    const mandated = P.mandate_size > 0 && t.N >= P.mandate_size;
+    const pStock = mandated ? P.mandate_compliance + (1 - P.mandate_compliance) / (1 + Math.exp((P.inertia - best) / sig)) : 1 / (1 + Math.exp((P.inertia - best) / sig));
+    const pEhmr = 1 / (1 + Math.exp((U1 - U2) / sig));
+    return { perceived, full, pStock, pEhmr, mandated, creditToBreakEven: Math.max(0, -best), creditForEvenOdds: Math.max(0, P.inertia - best) };
+  }
+
+  // ---------------------------------------------------------------- Simulation
+  class Simulation {
+    constructor(params, opts) {
+      opts = opts || {};
+      this.P = Object.assign(defaults(), params || {});
+      const P = this.P;
+      this.seed = opts.seed !== undefined ? opts.seed : 1;
+      this.timing = opts.timing || 'random'; // random | forced | none
+      this.forcedYear = opts.forcedYear !== undefined ? opts.forcedYear : 3;
+      this.eventYears = opts.eventYears ? new Set(opts.eventYears) : null; // timing 'list'
+      this.record = !!opts.record; // keep per-firm daily series for the UI
+      this.rEnv = new Rng(this.seed + '|env');
+      this.rDec = new Rng(this.seed + '|dec');
+      this.rEpi = new Rng(this.seed + '|epi');
+      this.H = Math.max(1, Math.round(P.years));
+      this.year = 0; this.phase = 'year'; this.done = false;
+      this.dayComp = 0;
+      this.af = 0; for (let y = 1; y <= this.H; y++) this.af += Math.pow(1 + P.disc, -y);
+      this.dc = Math.max(1, Math.round(P.days_case));
+      const odds0 = P.W0 / (1 - P.W0);
+      this.W1 = [P.W0, odds0 * P.OR_n95 / (1 + odds0 * P.OR_n95), odds0 * P.OR_ehmr / (1 + odds0 * P.OR_ehmr)];
+      this.effAdh = [0, P.eff_n95 * P.adh_n95, P.eff_ehmr * P.adh_ehmr];
+      this.history = [];
+      this.events = [];
+      this.gov = new Float64Array(A.N); // system-level public outlays (actual path)
+      this.lastEvent = null;
+      this.expPhi = P.market_mode === 'fixed' ? P.f0 : P.f0; // firms' expectation of market access
+      this.expMult = P.mult_surge;
+      this._makeFirms();
+      this._initStrategies();
+      this.totalNeedDaily = 0; for (const f of this.firms) this.totalNeedDaily += f.N * P.n95_day;
+      // Observers: companies examined one at a time. They face the same pandemics, smoke seasons and market,
+      // take no part in it (no demand, no decisions), and draw from their own random stream, so adding them
+      // changes nothing for the other firms.
+      this.rObs = new Rng(this.seed + '|obs');
+      this.obs = (opts.observers || []).map((t, i) => {
+        const f = this._firmObj(-1 - i, t.N, t.comp_hr, t.tol, t.var_mult, t.smoke_share, t.smokeMean > 0, t.smokeMean, !!t.routine, t.bias === undefined ? 1 : t.bias, false);
+        f.observer = true; f.rng = new Rng(this.seed + '|obs'); // same stream for every copy, so sizes are compared on matched draws
+        f.shadowLots[1] = this._newLots(1, 0, 0); this._buyStock(f, 1, 1, 0, false);
+        f.shadowLots[2] = this._newLots(2, 0, 0); this._buyStock(f, 2, 2, 0, false);
+        return f;
+      });
+      this.all = this.firms.concat(this.obs);
+    }
+    _firmObj(id, N, comp_hr, tol, var_mult, smoke_share, prone, smokeMean, routine, bias, complies) {
+      const P = this.P;
+      const f = {
+        id, N, comp_hr, tol, var_mult, smoke_share, smokeProne: prone, smokeMean, routine,
+        rot: [0, routine ? 0.5 : 0, routine ? 0.25 : 0], bias, salience: 1, complies,
+        strat: 0, stratHist: new Int8Array(this.H),
+        lots: null, shadowLots: [null, null, null],
+        acc: [new Float64Array(A.N), new Float64Array(A.N), new Float64Array(A.N)],
+        accA: new Float64Array(A.N),
+        ev: null, lastDegraded: 0, series: null, choices: 0, switches: 0, observer: false
+      };
+      f.dayComp = comp_hr * P.hours_day; f.dayVal = f.dayComp * P.prod_mult;
+      f.spec = this._spec(f);
+      return f;
+    }
+
+    _makeFirms() {
+      const P = this.P, r = this.rEnv, n = Math.max(1, Math.round(P.n_firms));
+      const firms = [];
+      for (let i = 0; i < n; i++) {
+        const het = P.hetero;
+        const N = het ? Math.min(20000, Math.max(20, Math.round(r.lognormal(P.size_median, P.size_sigma)))) : Math.max(1, Math.round(P.size_median));
+        const comp_hr = het ? r.tri(Math.min(25.2, P.comp_hr), P.comp_hr, Math.max(54, P.comp_hr)) : P.comp_hr;
+        const tol = het ? r.tri(Math.min(0.10, P.tol), P.tol, Math.max(0.25, P.tol)) : P.tol;
+        const var_mult = het ? r.tri(Math.min(1.5, P.var_mult), P.var_mult, Math.max(6, P.var_mult)) : P.var_mult;
+        const smoke_share = het ? Math.min(1, r.tri(Math.min(0.2, P.smoke_share), P.smoke_share, Math.max(1, P.smoke_share))) : P.smoke_share;
+        const prone = het ? r.u() < P.smoke_prone_share : true;
+        const smokeMean = het ? (prone ? P.smoke_days_prone : 0) : P.smoke_days_prone * P.smoke_prone_share;
+        const routine = het ? r.u() < P.routine_share : false;
+        const bias = het ? r.lognormal(P.perc_median, P.perc_sigma) : P.perc_median;
+        const complies = r.u() < P.mandate_compliance;
+        firms.push(this._firmObj(i, N, comp_hr, tol, var_mult, smoke_share, prone, smokeMean, routine, bias, complies));
+      }
+      firms.sort((a, b) => b.N - a.N);
+      firms.forEach((f, i) => { f.rank = i; });
+      firms.sort((a, b) => a.id - b.id);
+      this.firms = firms;
+    }
+
+    _spec(f) {
+      const P = this.P, N = f.N;
+      const n95units = N * P.Ds_n95 * P.n95_day;
+      const faces = Math.ceil(N * (1 + P.spare) - 1e-9), fpw = Math.ceil(P.Ds_ehmr / P.filt_days - 1e-9), pairs = N * fpw;
+      return {
+        n95: { units: n95units, value: n95units * P.p_n95, vol: n95units * P.v_n95 },
+        ehmr: { faces, pairs, fpw, faceVal: faces * P.p_face, filtVal: pairs * P.p_filt, value: faces * P.p_face + pairs * P.p_filt, vol: faces * P.v_face + pairs * P.v_filt },
+        onboard: (1 - P.ready) * (P.c_med + P.c_fit + P.t_train * f.comp_hr),
+        readyAnn: N * P.ready * (P.c_fit + P.t_train * f.comp_hr + P.c_med / P.reeval) + (P.fixed_firm_cost || 0)
+      };
+    }
+
+    _subRate(s, L) { return subRateOf(this.P, s, L); }
+    _vmi(s) { return s === 1 && this.P.vmi_on; }
+    _dStart(y) { return Math.pow(1 + this.P.disc, -y); }
+    _dEnd(y) { return Math.pow(1 + this.P.disc, -(y + 1)); }
+
+    // purchases: target is a shadow index (0-2) or 'A' for the actual account
+    _buy(f, target, s, gross, disc, L) {
+      const sub = this._subRate(s, L), acc = target === 'A' ? f.accA : f.acc[target];
+      acc[A.PURCH] += gross * (1 - sub) * disc; acc[A.GOVSUB] += gross * sub * disc;
+      if (target === 'A') this.gov[A.GOVSUB] += gross * sub * disc;
+    }
+    // stock reaching its expiry date: count the write-off and pay any buyback
+    _expire(f, target, s, part, y) {
+      const sp = f.spec, rot = f.rot[s], acc = target === 'A' ? f.accA : f.acc[target];
+      let units, value;
+      if (s === 1) { units = sp.n95.units; value = sp.n95.value; }
+      else if (part === 'face') { units = sp.ehmr.faces; value = sp.ehmr.faceVal; }
+      else { units = sp.ehmr.pairs; value = sp.ehmr.filtVal; }
+      acc[A.WRITEOFF] += units * (1 - rot);
+      const bb = this.P.buyback * value * (1 - rot) * this._dStart(y);
+      if (bb > 0) { acc[A.BUYBACK] -= bb; acc[A.GOVBUY] += bb; if (target === 'A') this.gov[A.GOVBUY] += bb; }
+    }
+    // flows shared by the shadow and, if the firm actually holds s, the actual account
+    _add(f, s, k, v) { f.acc[s][k] += v; if (f.strat === s) f.accA[k] += v; }
+
+    _newLots(s, y, age) { // age: years already elapsed on an existing lot
+      const P = this.P; age = age || 0;
+      if (s === 1) return { s, n95Exp: this._vmi(1) ? Infinity : y + P.L_n95 - age, bought: y - age };
+      if (s === 2) return { s, faceExp: y + P.L_face - age, filtExp: y + P.L_filt - (age % P.L_filt), bought: y - age };
+      return null;
+    }
+
+    _initStrategies() {
+      const P = this.P, n = this.firms.length, r = this.rDec;
+      const order = []; for (let i = 0; i < n; i++) order.push(i);
+      for (let i = n - 1; i > 0; i--) { const j = Math.floor(r.u() * (i + 1)); const t = order[i]; order[i] = order[j]; order[j] = t; }
+      let a, b;
+      if (P.mode === 'fixed') { a = Math.round(n * P.mix_n95); b = Math.round(n * Math.min(P.mix_ehmr, 1 - P.mix_n95)); }
+      else { a = Math.round(n * P.init_n95); b = Math.round(n * Math.min(P.init_ehmr, 1 - P.init_n95)); }
+      for (let k = 0; k < n; k++) {
+        const f = this.firms[order[k]];
+        f.strat = k < a ? 1 : (k < a + b ? 2 : 0);
+        if (f.strat > 0) {
+          if (P.mode === 'fixed') { f.lots = this._newLots(f.strat, 0, 0); this._buyStock(f, 'A', f.strat, 0, false); }
+          else { const L = f.strat === 1 ? P.L_n95 : P.L_face; const age = Math.floor(r.u() * L); f.lots = this._newLots(f.strat, 0, age); }
+        }
+        f.initStrat = f.strat;
+      }
+      // shadows: "always none", "always N95", "always EHMR", all bought at year 0
+      for (const f of this.firms) {
+        f.shadowLots[1] = this._newLots(1, 0, 0); this._buyStock(f, 1, 1, 0, false);
+        f.shadowLots[2] = this._newLots(2, 0, 0); this._buyStock(f, 2, 2, 0, false);
+      }
+    }
+
+    // full stock purchase (replacement = true applies routine-use rotation)
+    _buyStock(f, target, s, y, replacement, part) {
+      const P = this.P, sp = f.spec, d = this._dStart(y), rot = replacement ? f.rot[s] : 0;
+      if (s === 1) { if (!this._vmi(1)) this._buy(f, target, 1, sp.n95.value * (1 - rot), d, P.L_n95); }
+      else if (s === 2) {
+        if (!part || part === 'face') this._buy(f, target, 2, sp.ehmr.faceVal * (1 - rot), d, P.L_face);
+        if (!part || part === 'filt') this._buy(f, target, 2, sp.ehmr.filtVal * (1 - rot), d, P.L_filt);
+      }
+    }
+
+    // ------------------------------------------------ yearly steps
+    perceivedRisk(f) { return this.P.p_event * f.bias * f.salience; }
+    incentives() { return incentivesOf(this.P); }
+
+    _decide(f, y, prevShareCovered) {
+      const P = this.P;
+      const t = { N: f.N, comp_hr: f.comp_hr, tol: f.tol, var_mult: f.var_mult, smoke_days: f.smokeMean, smoke_share: f.smoke_share, rot_n95: f.rot[1], rot_ehmr: f.rot[2] };
+      const sc = sheetCalc(P, t, this.perceivedRisk(f), this.expPhi, this.expMult, P.recognition, this._inc || (this._inc = this.incentives()));
+      const U = [0, sc.n95.net, sc.ehmr.net];
+      U[1] += P.peer_bonus * prevShareCovered; U[2] += P.peer_bonus * prevShareCovered;
+      U[2] -= P.ehmr_penalty;
+      U[f.strat] += P.inertia;
+      const mandated = P.mandate_size > 0 && f.N >= P.mandate_size && f.complies && y >= 1;
+      // two-step (nested) logit: first whether to stockpile, then which type
+      const sig = Math.max(1e-6, P.choice_noise);
+      const best = Math.max(U[1], U[2]);
+      const pStock = mandated ? 1 : 1 / (1 + Math.exp((U[0] - best) / sig));
+      const pEhmr = 1 / (1 + Math.exp((U[1] - U[2]) / sig));
+      let pick = 0;
+      if (this.rDec.u() < pStock) pick = this.rDec.u() < pEhmr ? 2 : 1;
+      f.lastU = U; f.mandated = mandated; f.lastPStock = pStock;
+      return pick;
+    }
+
+    startYear() {
+      const P = this.P, y = this.year;
+      // share of workers covered last year (for the peer effect)
+      let cov = 0, all = 0; for (const f of this.firms) { all += f.N; if (f.strat > 0) cov += f.N; }
+      const prevShare = all ? cov / all : 0;
+      // 1. actual strategies: expiry, decisions, purchases
+      for (const f of this.firms) {
+        const L = f.lots;
+        let expired = false;
+        if (f.strat === 1 && L.n95Exp <= y) { expired = true; this._expire(f, 'A', 1, null, y); }
+        if (f.strat === 2 && L.faceExp <= y) {
+          expired = true; this._expire(f, 'A', 2, 'face', y);
+          if (L.filtExp <= y) { this._expire(f, 'A', 2, 'filt', y); L.filtExp = Infinity; }
+        }
+        let choose = false;
+        if (P.mode === 'adaptive') {
+          if (f.strat === 0) {
+            const mandated = P.mandate_size > 0 && f.N >= P.mandate_size && f.complies && y >= 1;
+            choose = mandated || this.rDec.u() < P.review_rate;
+          } else if (expired) choose = true;
+        } else if (expired) { // fixed mode: replace
+          const keepFilt = f.strat === 2 && f.lots.filtExp > y && f.lots.filtExp !== Infinity ? f.lots.filtExp : null;
+          f.lots = this._newLots(f.strat, y, 0);
+          if (keepFilt !== null) { f.lots.filtExp = keepFilt; this._buyStock(f, 'A', 2, y, true, 'face'); }
+          else this._buyStock(f, 'A', f.strat, y, true);
+        }
+        if (choose) {
+          const prev = f.strat, pick = this._decide(f, y, prevShare);
+          f.choices++;
+          if (pick !== prev) f.switches++;
+          if (pick > 0) {
+            // an EHMR holder replacing facepieces keeps filters that are still in date
+            const keepFilt = pick === 2 && prev === 2 && f.lots && f.lots.filtExp > y && f.lots.filtExp !== Infinity ? f.lots.filtExp : null;
+            f.lots = this._newLots(pick, y, 0);
+            if (keepFilt !== null) { f.lots.filtExp = keepFilt; this._buyStock(f, 'A', 2, y, true, 'face'); }
+            else this._buyStock(f, 'A', pick, y, pick === prev);
+          } else f.lots = null;
+          f.strat = pick;
+        }
+        // EHMR filters expiring while facepieces are still good
+        if (f.strat === 2 && f.lots.filtExp <= y) {
+          this._expire(f, 'A', 2, 'filt', y);
+          f.lots.filtExp = y + P.L_filt; this._buyStock(f, 'A', 2, y, true, 'filt');
+        }
+        f.stratHist[y] = f.strat;
+      }
+      // shadows ("always" strategies), for every firm and every examined company
+      for (const f of this.all) {
+        const s1 = f.shadowLots[1];
+        if (s1.n95Exp <= y) { this._expire(f, 1, 1, null, y); s1.n95Exp = y + P.L_n95; this._buyStock(f, 1, 1, y, true); }
+        const s2 = f.shadowLots[2];
+        if (s2.faceExp <= y) { this._expire(f, 2, 2, 'face', y); s2.faceExp = y + P.L_face; this._buyStock(f, 2, 2, y, true, 'face'); }
+        if (s2.filtExp <= y) { this._expire(f, 2, 2, 'filt', y); s2.filtExp = y + P.L_filt; this._buyStock(f, 2, 2, y, true, 'filt'); }
+      }
+      // 2. holding costs, readiness, credits, subscription fees (end of year)
+      const de = this._dEnd(y);
+      for (const f of this.all) {
+        for (let s = 1; s <= 2; s++) {
+          const sp = s === 1 ? f.spec.n95 : f.spec.ehmr;
+          if (this._vmi(s)) {
+            const fee = P.vmi_fee * sp.value, sub = this._subRate(s);
+            this._add(f, s, A.HOLD, (fee * (1 - sub) + f.spec.readyAnn) * de);
+            this._add(f, s, A.GOVSUB, fee * sub * de);
+            if (f.strat === s) this.gov[A.GOVSUB] += fee * sub * de;
+          } else this._add(f, s, A.HOLD, (sp.vol * P.c_store + sp.value * P.mgmt + f.spec.readyAnn) * de);
+          if (P.credit > 0) {
+            this._add(f, s, A.CREDIT, -P.credit * f.N * de);
+            this._add(f, s, A.GOVCRED, P.credit * f.N * de);
+            if (f.strat === s) this.gov[A.GOVCRED] += P.credit * f.N * de;
+          }
+        }
+      }
+      // 3. environment draws (always drawn, so scenarios share the same events)
+      const draw = this.rEnv.u(), sev = this.rEnv.u();
+      let isEvent = false;
+      if (this.timing === 'random') isEvent = draw < P.p_event;
+      else if (this.timing === 'forced') isEvent = y === this.forcedYear;
+      else if (this.timing === 'list') isEvent = this.eventYears.has(y);
+      this.yearRec = { year: y, event: isEvent };
+      if (isEvent) {
+        const AR = P.vary_severity ? this._triInv(sev, Math.min(P.AR_lo, P.AR), P.AR, Math.max(P.AR_hi, P.AR)) : P.AR;
+        this._startEvent(y, AR);
+        this.phase = 'event';
+      } else {
+        this.phase = 'endyear';
+      }
+    }
+    _triInv(u, a, m, b) { if (!(b > a)) return m; const c = (m - a) / (b - a); return u < c ? a + Math.sqrt(u * (b - a) * (m - a)) : b - Math.sqrt((1 - u) * (b - a) * (b - m)); }
+
+    _startEvent(y, AR) {
+      const P = this.P, D = Math.max(1, Math.round(P.D_event)), W = Math.max(1, Math.round(P.waves));
+      const g = new Float64Array(D), pw = 2 * shapePower(P.peak_ratio);
+      let sum = 0;
+      for (let t = 0; t < D; t++) {
+        const len = D / W, k = Math.min(W - 1, Math.floor(t / len)), x = (t + 0.5 - k * len) / len;
+        g[t] = Math.pow(Math.sin(Math.PI * x), pw); sum += g[t];
+      }
+      for (let t = 0; t < D; t++) g[t] /= sum;
+      const E = {
+        year: y, AR, Hz: -Math.log(1 - Math.min(0.999, AR)), D, day: 0, g,
+        phi: new Float64Array(D), mult: new Float64Array(D), supply: new Float64Array(D), demand: new Float64Array(D),
+        grpAbs: [new Float64Array(D), new Float64Array(D), new Float64Array(D)],
+        grpCov: [new Float64Array(D), new Float64Array(D), new Float64Array(D)],
+        grpN: [0, 0, 0], grpFirms: [0, 0, 0], grpDegFirms: [0, 0, 0], grpDegDays: [0, 0, 0], grpPeakAbs: [0, 0, 0],
+        reqs: null
+      };
+      const de = this._dEnd(y);
+      for (const f of this.all) {
+        f.ev = [];
+        for (let s = 0; s < 3; s++) {
+          let stock0 = 0;
+          if (s === 1) stock0 = f.spec.n95.units;
+          if (s === 2) stock0 = f.spec.ehmr.pairs * P.filt_days; // worker-days of filter capacity
+          f.ev.push({ S: f.N, ring: new Int32Array(this.dc), ri: 0, sick: 0, covPrev: s === 0 ? P.supply_start : 1,
+            stock: stock0, stock0, maxEq: 0, atWork: 0, absent: 0, stockCover: 0, short: 0, fill: 0, degraded: 0, peakAbs: 0, cases: 0 });
+          if (s > 0) this._add(f, s, A.EVOPS, f.N * f.spec.onboard * de);
+        }
+        if (!f.observer) { E.grpN[f.strat] += f.N; E.grpFirms[f.strat]++; }
+        f.lastDegraded = 0;
+        if (this.record) f.series = [new Float32Array(D), new Float32Array(D), new Float32Array(D)];
+      }
+      this.E = E;
+    }
+
+    eventDay() {
+      const P = this.P, E = this.E, t = E.day, firms = this.all, de = this._dEnd(E.year);
+      const kappa = E.g[t] * E.D; // mean 1 over the event
+      const fearBase = P.conv * kappa, other = P.other_abs * kappa;
+      // pass 1: who is at work, what stock covers, what each actual firm requests
+      let demand = 0;
+      for (const f of firms) {
+        const r = f.observer ? f.rng : this.rEpi;
+        for (let s = 0; s < 3; s++) {
+          const st = f.ev[s];
+          const W = P.W0 + (this.W1[s === 0 ? 1 : s] - P.W0) * st.covPrev;
+          const pa = Math.min(1, (1 - W) * fearBase + other);
+          const nonSick = f.N - st.sick;
+          const away = r.binom(nonSick, pa);
+          st.atWork = nonSick - away; st.absent = st.sick + away;
+          let sc = 0;
+          if (s === 1) sc = Math.min(st.atWork, Math.floor(st.stock / P.n95_day + 1e-9));
+          else if (s === 2) sc = Math.min(st.atWork, Math.floor(st.stock + 1e-9));
+          st.stockCover = sc; st.short = st.atWork - sc;
+          if (s === f.strat && !f.observer) demand += st.short * P.n95_day;
+        }
+      }
+      // market
+      let phi, mult, supply;
+      if (P.market_mode === 'fixed') { phi = P.f0; mult = P.mult_surge; supply = NaN; }
+      else {
+        const share = P.supply_start + (P.supply_end - P.supply_start) * Math.min(1, t / Math.max(1, P.ramp_days));
+        supply = this.totalNeedDaily * share;
+        phi = demand > 0 ? Math.min(1, supply / demand) : 1;
+        mult = 1 + (P.price_cap - 1) * (1 - phi);
+      }
+      E.phi[t] = phi; E.mult[t] = mult; E.supply[t] = supply; E.demand[t] = demand;
+      // allocation rule
+      let fillOf;
+      if (P.market_mode === 'shared' && P.allocation === 'largeFirst' && demand > supply) {
+        const req = [];
+        for (const f of this.firms) { const q = f.ev[f.strat].short * P.n95_day; if (q > 0) req.push([f.N, q, f]); }
+        req.sort((a, b) => b[0] - a[0]);
+        const Ns = new Float64Array(req.length), cum = new Float64Array(req.length + 1);
+        for (let i = 0; i < req.length; i++) { Ns[i] = req[i][0]; cum[i + 1] = cum[i] + req[i][1]; }
+        const actualFill = new Map();
+        for (let i = 0; i < req.length; i++) actualFill.set(req[i][2], Math.max(0, Math.min(1, (supply - cum[i]) / req[i][1])));
+        fillOf = (f, s, q) => {
+          if (q <= 0) return 1;
+          if (s === f.strat && !f.observer) return actualFill.has(f) ? actualFill.get(f) : 1;
+          // insert a hypothetical request of size q after all strictly larger firms
+          let lo = 0, hi = Ns.length; while (lo < hi) { const m = (lo + hi) >> 1; if (Ns[m] > f.N) lo = m + 1; else hi = m; }
+          return Math.max(0, Math.min(1, (supply - cum[lo]) / q));
+        };
+      } else fillOf = () => phi;
+      // pass 2: allocate, infect, count costs and losses
+      const ws = P.w_share, Hg = E.Hz * E.g[t];
+      for (const f of firms) {
+        const r = f.observer ? f.rng : this.rEpi;
+        for (let s = 0; s < 3; s++) {
+          const st = f.ev[s];
+          const q = st.short * P.n95_day;
+          const fill = st.short > 0 ? fillOf(f, s, q) : 1;
+          const mc = Math.min(st.short, Math.round(st.short * fill));
+          const covered = st.stockCover + mc;
+          st.covPrev = st.atWork > 0 ? covered / st.atWork : st.covPrev;
+          st.fill = fill;
+          // stock use
+          if (s === 1) st.stock -= st.stockCover * P.n95_day;
+          else if (s === 2) st.stock -= st.stockCover;
+          // purchases at time of need, onboarding of newly equipped workers, cleaning
+          if (mc > 0) {
+            this._add(f, s, A.EVOPS, mc * P.n95_day * P.p_n95 * mult * de);
+            this._add(f, s, A.MKTUNITS, mc * P.n95_day);
+            if (s === 0 && mc > st.maxEq) { this._add(f, s, A.EVOPS, (mc - st.maxEq) * f.spec.onboard * de); st.maxEq = mc; }
+          }
+          if (s === 2 && st.stockCover > 0) this._add(f, s, A.EVOPS, st.stockCover * P.t_clean / 60 * f.comp_hr * de);
+          // protection among workers at work
+          const pi = st.atWork > 0 ? (st.stockCover * this.effAdh[s] + mc * this.effAdh[1]) / st.atWork : 0;
+          this._add(f, s, A.PROTDAYS, covered); this._add(f, s, A.EXPOSDAYS, st.atWork);
+          // infection
+          const lam = Hg * (1 - ws * pi);
+          const nw = r.binom(st.S, 1 - Math.exp(-lam));
+          st.S -= nw;
+          const workShare = lam > 0 ? Hg * ws * (1 - pi) / lam : 0;
+          const nwWork = nw * workShare; // expected work-acquired share
+          // absence and losses today
+          const absent = st.absent;
+          this._add(f, s, A.ABS, absent * f.dayVal * de);
+          this._add(f, s, A.ABSDAYS, absent);
+          const excess = absent - f.tol * f.N;
+          if (excess > 0) { this._add(f, s, A.CONT, excess * f.var_mult * f.dayComp * de); this._add(f, s, A.DEGDAYS, 1); st.degraded++; }
+          const ar = absent / f.N; if (ar > st.peakAbs) st.peakAbs = ar;
+          // cases: comp claims, medical, deaths, onward
+          if (nw > 0) {
+            this._add(f, s, A.WC, nwWork * P.wc_rate * P.wc_cost * de);
+            if (P.legal_cost > 0 && !(P.liability_shield && s > 0)) this._add(f, s, A.LEGAL, nwWork * P.legal_cost * de);
+            this._add(f, s, A.MED, nw * P.med_cost * de);
+            this._add(f, s, A.DEATH, nw * P.cfr * P.vsl * de);
+            this._add(f, s, A.ONWARD, nwWork * P.onward * (P.med_cost + P.cfr * P.vsl + P.days_case * f.dayComp) * de);
+            this._add(f, s, A.CASES, nw); this._add(f, s, A.WCASES, nwWork); this._add(f, s, A.DEATHS, nw * P.cfr);
+            st.cases += nw;
+          }
+          // sickness ring: today's cases are away for the next dc days
+          st.sick -= st.ring[st.ri]; st.ring[st.ri] = nw; st.sick += nw; st.ri = (st.ri + 1) % this.dc;
+          if (s === f.strat && !f.observer) { E.grpAbs[s][t] += absent; E.grpCov[s][t] += covered; }
+          if (this.record) f.series[s][t] = absent / f.N;
+        }
+      }
+      E.day++;
+      if (E.day >= E.D) this._endEvent();
+    }
+
+    _endEvent() {
+      const P = this.P, E = this.E, de = this._dEnd(E.year);
+      let degradedAny = 0;
+      for (const f of this.all) {
+        // restock what was used, at normal prices
+        for (let s = 1; s <= 2; s++) {
+          const st = f.ev[s], used = st.stock0 - st.stock;
+          if (used > 0) {
+            const gross = s === 1 ? used * P.p_n95 : used / P.filt_days * P.p_filt, L = s === 1 ? P.L_n95 : P.L_filt;
+            this._buy(f, s, s, gross, de, L);
+            if (f.strat === s) this._buy(f, 'A', s, gross, de, L);
+          }
+        }
+        f.lastEventSummary = f.ev.map(st => ({ degraded: st.degraded, peakAbs: st.peakAbs, cases: st.cases, maxEq: st.maxEq }));
+        if (f.observer) {
+          f.evCount = (f.evCount || 0) + 1; f.degTot = f.degTot || [0, 0, 0]; f.peakTot = f.peakTot || [0, 0, 0];
+          f.ev.forEach((st, k) => { f.degTot[k] += st.degraded; f.peakTot[k] += st.peakAbs; });
+          continue;
+        }
+        const sa = f.ev[f.strat];
+        f.lastDegraded = sa.degraded;
+        if (sa.degraded > 0) { E.grpDegFirms[f.strat]++; degradedAny++; }
+        E.grpDegDays[f.strat] += sa.degraded;
+        E.grpPeakAbs[f.strat] = Math.max(E.grpPeakAbs[f.strat], sa.peakAbs);
+        // salience
+        const boost = this.P.sal_boost * (sa.degraded > 0 ? this.P.sal_degraded : 1);
+        f.salience = Math.max(f.salience, boost);
+      }
+      // what firms now expect of the market
+      let sp = 0, sm = 0; for (let t = 0; t < E.D; t++) { sp += E.phi[t]; sm += E.mult[t]; }
+      E.meanPhi = sp / E.D; E.meanMult = sm / E.D;
+      let mx = 0; for (let t = 0; t < E.D; t++) mx = Math.max(mx, E.mult[t]); E.maxMult = mx;
+      if (P.market_mode === 'shared') { this.expPhi = E.meanPhi; this.expMult = E.meanMult; }
+      E.degradedFirms = degradedAny;
+      const ev = {
+        year: E.year, AR: E.AR, meanPhi: E.meanPhi, meanMult: E.meanMult, maxMult: E.maxMult, degradedFirms: degradedAny,
+        grpFirms: E.grpFirms.slice(), grpDegFirms: E.grpDegFirms.slice(), grpN: E.grpN.slice(), grpDegDays: E.grpDegDays.slice(),
+        degDaysPerFirm: E.grpDegDays.reduce((a, b) => a + b, 0) / this.firms.length
+      };
+      this.events.push(ev);
+      this.lastEvent = E;
+      for (const f of this.all) f.ev = null;
+      this.phase = 'endyear';
+    }
+
+    endYear() {
+      const P = this.P, y = this.year, de = this._dEnd(y);
+      // wildfire smoke season
+      const cv = P.smoke_cv, shock = cv > 0 ? this.rEnv.gamma(1 / (cv * cv)) * cv * cv : 1;
+      for (const f of this.all) {
+        const days = (f.observer ? f.rng : this.rEnv).poisson(f.smokeMean * shock);
+        if (days <= 0) continue;
+        const exposed = f.N * f.smoke_share, base = days * exposed * P.smoke_loss * f.dayVal;
+        for (let s = 0; s < 3; s++) {
+          let loss = base;
+          if (s > 0) loss *= 1 - P.smoke_avert * this.effAdh[s];
+          this._add(f, s, A.SMLOSS, loss * de);
+          if (s === 1) {
+            const gross = days * exposed * P.p_n95;
+            this._buy(f, 1, 1, gross, de, P.L_n95); if (f.strat === 1) this._buy(f, 'A', 1, gross, de, P.L_n95);
+          } else if (s === 2) {
+            const gross = days * exposed / P.smoke_filt * P.p_filt;
+            this._buy(f, 2, 2, gross, de, P.L_filt); if (f.strat === 2) this._buy(f, 'A', 2, gross, de, P.L_filt);
+            this._add(f, 2, A.SMOPS, (days * exposed * P.t_clean / 60 * f.comp_hr + exposed * (1 - P.ready) * P.c_med / P.reeval) * de);
+          }
+        }
+      }
+      // salience fades
+      const decay = Math.pow(0.5, 1 / Math.max(0.01, P.sal_halflife));
+      for (const f of this.firms) f.salience = 1 + (f.salience - 1) * decay;
+      // record the year
+      const rec = this.yearRec;
+      rec.firms = [0, 0, 0]; rec.workers = [0, 0, 0]; let all = 0, pr = 0;
+      for (const f of this.firms) { rec.firms[f.strat]++; rec.workers[f.strat] += f.N; all += f.N; pr += this.perceivedRisk(f) * f.N; }
+      rec.totalWorkers = all; rec.meanPerceived = pr / all;
+      rec.gov = govTotal(this.gov);
+      this.history.push(rec);
+      this.year++;
+      if (this.year >= this.H) { this._finish(); this.phase = 'done'; this.done = true; }
+      else this.phase = 'year';
+    }
+
+    _finish() {
+      const P = this.P, H = this.H, d = Math.pow(1 + P.disc, -H);
+      const resid = (f, lots, s) => {
+        if (!lots) return 0; const sp = f.spec, rot = f.rot[s];
+        if (s === 1) return this._vmi(1) ? 0 : sp.n95.value * (rot + (1 - rot) * Math.max(0, lots.n95Exp - H) / P.L_n95);
+        return sp.ehmr.faceVal * (rot + (1 - rot) * Math.max(0, lots.faceExp - H) / P.L_face) +
+          sp.ehmr.filtVal * (rot + (1 - rot) * Math.max(0, lots.filtExp - H) / P.L_filt);
+      };
+      for (const f of this.all) {
+        f.acc[1][A.RESID] -= resid(f, f.shadowLots[1], 1) * d;
+        f.acc[2][A.RESID] -= resid(f, f.shadowLots[2], 2) * d;
+        if (f.strat > 0) f.accA[A.RESID] -= resid(f, f.lots, f.strat) * d;
+      }
+    }
+
+    // one call = one atomic step; returns a short description for the UI
+    advance() {
+      if (this.done) return 'done';
+      if (this.phase === 'year') { this.startYear(); return this.phase === 'event' ? 'eventStart' : 'yearStarted'; }
+      if (this.phase === 'event') { this.eventDay(); return this.phase === 'event' ? 'eventDay' : 'eventEnd'; }
+      if (this.phase === 'endyear') { this.endYear(); return this.done ? 'done' : 'yearEnd'; }
+      return 'done';
+    }
+    runToEnd() { let guard = 0; while (!this.done && guard++ < 1e7) this.advance(); return this; }
+
+    // ------------------------------------------------ results
+    firmResults() {
+      const af = this.af;
+      return this.firms.map(f => {
+        const e = f.acc.map(employerTotal), so = f.acc.map(societalTotal);
+        const per = f.N * af;
+        return {
+          id: f.id, N: f.N, strat: f.strat, initStrat: f.initStrat, comp_hr: f.comp_hr, tol: f.tol, var_mult: f.var_mult,
+          smokeProne: f.smokeProne, routine: f.routine, bias: f.bias,
+          empAnn: e.map(v => v / per), socAnn: so.map(v => v / per),
+          netEmp: [0, (e[0] - e[1]) / per, (e[0] - e[2]) / per],
+          netSoc: [0, (so[0] - so[1]) / per, (so[0] - so[2]) / per],
+          actualEmpAnn: employerTotal(f.accA) / per, choices: f.choices, switches: f.switches
+        };
+      });
+    }
+    // worker-weighted annualized $/worker/yr by category for each shadow strategy
+    breakdown() {
+      const af = this.af, out = [new Float64Array(A.N), new Float64Array(A.N), new Float64Array(A.N)];
+      let W = 0;
+      for (const f of this.firms) { W += f.N; for (let s = 0; s < 3; s++) for (let k = 0; k < A.N; k++) out[s][k] += f.acc[s][k]; }
+      for (let s = 0; s < 3; s++) for (let k = 0; k < A.N; k++) out[s][k] /= (k < A.NPV ? W * af : W);
+      return out;
+    }
+    // the examined companies: per worker per year (present value, annualized) under each strategy
+    observerResults() {
+      const af = this.af;
+      return this.obs.map(f => {
+        const per = f.N * af, bd = f.acc.map(a => Array.from(a, (v, k) => k < A.NPV ? v / per : v / f.N));
+        const e = f.acc.map(employerTotal).map(v => v / per), so = f.acc.map(societalTotal).map(v => v / per);
+        return { N: f.N, emp: e, soc: so, netEmp: [0, e[0] - e[1], e[0] - e[2]], netSoc: [0, so[0] - so[1], so[0] - so[2]], bd,
+          events: f.evCount || 0, degDays: f.degTot ? f.degTot.map(v => v / f.evCount) : null, peakAbs: f.peakTot ? f.peakTot.map(v => v / f.evCount) : null };
+      });
+    }
+    systemResults() {
+      const af = this.af, acc = new Float64Array(A.N); let W = 0;
+      for (const f of this.firms) { W += f.N; for (let k = 0; k < A.N; k++) acc[k] += f.accA[k]; }
+      return { workers: W, employer: employerTotal(acc), societal: societalTotal(acc), gov: govTotal(acc), acc, af,
+        workerYearsCovered: this.history.reduce((s, h) => s + h.workers[1] + h.workers[2], 0) };
+    }
+  }
+
+  // ---------------------------------------------------------------- Monte Carlo
+  // timing: 'random' (annual probability), 'weighted' (half the runs with no pandemic, half with one
+  // pandemic in a random year, weighted by their probabilities), 'forced' (one pandemic in forcedYear), 'none'.
+  function runPlan(P, R, timing, forcedYear) {
+    const H = Math.max(1, Math.round(P.years)), plan = [];
+    const p0 = Math.pow(1 - P.p_event, H);
+    if (timing === 'weighted') {
+      // exact stratification on "any pandemic": years in the second stratum are drawn from the
+      // annual probability, conditional on at least one pandemic, so runs can hold two or more.
+      const nNone = Math.ceil(R / 2), nEv = R - nNone, pick = new Rng('yearpick');
+      for (let r = 0; r < R; r++) {
+        if (r % 2 === 0 || nEv === 0 || !(P.p_event > 0)) plan.push({ seed: 'run' + r, timing: 'none', weight: (nEv === 0 || !(P.p_event > 0) ? 1 / R : p0 / nNone), stratum: 0 });
+        else {
+          let years = [];
+          for (let tries = 0; tries < 100000 && years.length === 0; tries++) { years = []; for (let y = 0; y < H; y++) if (pick.u() < P.p_event) years.push(y); }
+          if (!years.length) years = [Math.floor(pick.u() * H)];
+          plan.push({ seed: 'run' + r, timing: 'list', eventYears: years, weight: (1 - p0) / nEv, stratum: 1 });
+        }
+      }
+    } else for (let r = 0; r < R; r++) plan.push({ seed: 'run' + r, timing, forcedYear, weight: 1 / R, stratum: 0 });
+    return plan;
+  }
+
+  class MonteCarlo {
+    constructor(params, R, timing, forcedYear) {
+      this.P = Object.assign(defaults(), params || {}); this.R = R; this.timing = timing;
+      this.plan = runPlan(this.P, R, timing, forcedYear); this.i = 0;
+      const H = Math.max(1, Math.round(this.P.years));
+      this.H = H;
+      this.firmRecs = []; // [weight, N, netEmp1, netEmp2, netSoc1, netSoc2, hadEvent, strat]
+      this.cover = []; this.runs = [];
+      this.breakdown = [new Float64Array(A.N), new Float64Array(A.N), new Float64Array(A.N)];
+      this.done = false;
+    }
+    step(n) {
+      const end = Math.min(this.plan.length, this.i + n);
+      for (; this.i < end; this.i++) {
+        const pl = this.plan[this.i];
+        const sim = new Simulation(this.P, { seed: pl.seed, timing: pl.timing, forcedYear: pl.forcedYear, eventYears: pl.eventYears }).runToEnd();
+        const had = sim.events.length > 0 ? 1 : 0;
+        for (const f of sim.firmResults()) this.firmRecs.push([pl.weight, f.N, f.netEmp[1], f.netEmp[2], f.netSoc[1], f.netSoc[2], had, f.strat]);
+        const bd = sim.breakdown();
+        for (let s = 0; s < 3; s++) for (let k = 0; k < A.N; k++) this.breakdown[s][k] += bd[s][k] * pl.weight;
+        const sr = sim.systemResults(), per = sr.workers * sr.af;
+        const cov = sim.history.map(h => [(h.workers[1]) / h.totalWorkers, (h.workers[2]) / h.totalWorkers]);
+        const ev = sim.events;
+        this.runs.push({ weight: pl.weight, stratum: pl.stratum, events: ev.length,
+          employer: sr.employer / per, societal: sr.societal / per, gov: sr.gov / per,
+          covered: sr.workerYearsCovered / (sr.workers * this.H), coverEnd: cov[cov.length - 1][0] + cov[cov.length - 1][1],
+          ehmrEnd: cov[cov.length - 1][1] / Math.max(1e-9, cov[cov.length - 1][0] + cov[cov.length - 1][1]),
+          cov, meanPhi: ev.length ? ev[0].meanPhi : NaN, maxMult: ev.length ? ev[0].maxMult : NaN,
+          degraded: ev.length ? ev[0].grpDegDays.map((d, k) => ev[0].grpFirms[k] ? d / ev[0].grpFirms[k] : NaN) : null,
+          deaths: sr.acc[A.DEATHS] / sr.workers * 1e5, cases: sr.acc[A.CASES] / sr.workers * 1000 });
+      }
+      if (this.i >= this.plan.length) this.done = true;
+      return this.i / this.plan.length;
+    }
+    summary() {
+      const wsum = this.runs.reduce((s, r) => s + r.weight, 0) || 1;
+      const mean = key => this.runs.reduce((s, r) => s + r.weight * r[key], 0) / wsum;
+      const covMean = [];
+      for (let y = 0; y < this.H; y++) {
+        let a = 0, b = 0; for (const r of this.runs) { a += r.weight * r.cov[y][0]; b += r.weight * r.cov[y][1]; }
+        covMean.push([a / wsum, b / wsum]);
+      }
+      // worker-weighted firm results
+      let W = 0; const m = [0, 0, 0, 0]; const pos = [0, 0];
+      for (const fr of this.firmRecs) { const w = fr[0] * fr[1]; W += w; for (let j = 0; j < 4; j++) m[j] += w * fr[2 + j]; if (fr[2] > 0) pos[0] += fr[0]; if (fr[3] > 0) pos[1] += fr[0]; }
+      const nFirmW = this.firmRecs.reduce((s, fr) => s + fr[0], 0) || 1;
+      const bd = this.breakdown.map(a => Array.from(a, v => v / wsum));
+      return { netEmp: [0, m[0] / W, m[1] / W], netSoc: [0, m[2] / W, m[3] / W], shareFirmsGain: [0, pos[0] / nFirmW, pos[1] / nFirmW],
+        employer: mean('employer'), societal: mean('societal'), gov: mean('gov'), covered: mean('covered'), coverEnd: mean('coverEnd'),
+        covMean, breakdown: bd, runs: this.runs.length, eventRuns: this.runs.filter(r => r.events > 0).length };
+    }
+  }
+
+  // Scenarios share random numbers: run r uses the same seed, firms and pandemic timing in every scenario.
+  class PolicyCompare {
+    constructor(baseParams, scenarios, R, timing, forcedYear) {
+      this.base = Object.assign(defaults(), baseParams || {});
+      this.scen = scenarios.map(s => ({ name: s.name, over: s.over, P: Object.assign({}, this.base, s.over), res: [] }));
+      this.plan = runPlan(this.base, R, timing, forcedYear); this.i = 0; this.done = false;
+    }
+    step(n) {
+      const end = Math.min(this.plan.length, this.i + n);
+      for (; this.i < end; this.i++) {
+        const pl = this.plan[this.i];
+        for (const sc of this.scen) {
+          const sim = new Simulation(sc.P, { seed: pl.seed, timing: pl.timing, forcedYear: pl.forcedYear, eventYears: pl.eventYears }).runToEnd();
+          const sr = sim.systemResults(), per = sr.workers * sr.af, H = sim.H;
+          const last = sim.history[H - 1];
+          let fill = NaN, deg = NaN;
+          if (sim.events.length) {
+            const e = sim.events[0]; fill = e.meanPhi;
+            deg = e.degDaysPerFirm;
+          }
+          sc.res.push({ w: pl.weight, h: pl.stratum, employer: sr.employer / per, societal: sr.societal / per, gov: sr.gov / per,
+            covered: sr.workerYearsCovered / (sr.workers * H), coverEnd: (last.workers[1] + last.workers[2]) / last.totalWorkers,
+            ehmrEnd: last.workers[2] / Math.max(1, last.workers[1] + last.workers[2]), fill, deg,
+            deaths: sr.acc[A.DEATHS] / sr.workers * 1e5 });
+        }
+      }
+      if (this.i >= this.plan.length) this.done = true;
+      return this.i / this.plan.length;
+    }
+    // weighted mean and standard error, by stratum, of a metric or of its difference from scenario 0
+    stat(k, key, diff) {
+      const a = this.scen[k].res, b = this.scen[0].res;
+      const strata = {};
+      a.forEach((r, i) => {
+        let v = r[key]; if (diff) v -= b[i][key];
+        if (!isFinite(v)) return;
+        (strata[r.h] = strata[r.h] || { w: 0, xs: [] }); strata[r.h].w += r.w; strata[r.h].xs.push(v);
+      });
+      let mean = 0, varr = 0, W = 0;
+      for (const h in strata) {
+        const st = strata[h], n = st.xs.length, mu = st.xs.reduce((s, v) => s + v, 0) / n;
+        const s2 = n > 1 ? st.xs.reduce((s, v) => s + (v - mu) * (v - mu), 0) / (n - 1) : 0;
+        mean += st.w * mu; varr += st.w * st.w * s2 / n; W += st.w;
+      }
+      return W > 0 ? { mean: mean / W, se: Math.sqrt(varr) / W } : { mean: NaN, se: NaN };
+    }
+  }
+
+  // One company (and copies of it at other workforce sizes) run through many histories of the same market.
+  class CompanyStudy {
+    constructor(params, traits, R, timing, forcedYear, sizes) {
+      this.P = Object.assign(defaults(), params || {}); this.traits = traits; this.sizes = sizes || [];
+      this.obsList = [traits].concat(this.sizes.map(N => Object.assign({}, traits, { N })));
+      this.plan = runPlan(this.P, R, timing, forcedYear); this.i = 0; this.res = []; this.sample = null; this.done = false;
+    }
+    step(n) {
+      const end = Math.min(this.plan.length, this.i + n);
+      for (; this.i < end; this.i++) {
+        const pl = this.plan[this.i];
+        const sim = new Simulation(this.P, { seed: pl.seed, timing: pl.timing, forcedYear: pl.forcedYear, eventYears: pl.eventYears, observers: this.obsList, record: !this.sample }).runToEnd();
+        if (!this.sample && sim.events.length) {
+          const f = sim.obs[0], E = sim.lastEvent;
+          this.sample = { series: f.series.map(a => Array.from(a)), tol: f.tol, year: E.year, AR: E.AR, phi: Array.from(E.phi), D: E.D, deg: f.lastEventSummary.map(x => x.degraded) };
+        }
+        this.res.push({ w: pl.weight, h: pl.stratum, obs: sim.observerResults(), af: sim.af });
+      }
+      if (this.i >= this.plan.length) this.done = true;
+      return this.i / this.plan.length;
+    }
+    // weighted mean and standard error (by stratum) of f(result) over runs, skipping non-finite values
+    stat(fn) {
+      const strata = {};
+      for (const r of this.res) { const v = fn(r); if (!isFinite(v)) continue; (strata[r.h] = strata[r.h] || { w: 0, xs: [] }); strata[r.h].w += r.w; strata[r.h].xs.push(v); }
+      let mean = 0, varr = 0, W = 0;
+      for (const h in strata) {
+        const st = strata[h], n = st.xs.length, mu = st.xs.reduce((a, b) => a + b, 0) / n;
+        const s2 = n > 1 ? st.xs.reduce((a, b) => a + (b - mu) * (b - mu), 0) / (n - 1) : 0;
+        mean += st.w * mu; varr += st.w * st.w * s2 / n; W += st.w;
+      }
+      return W > 0 ? { mean: mean / W, se: Math.sqrt(varr) / W } : { mean: NaN, se: NaN };
+    }
+    summary() {
+      const o = k => r => r.obs[k], f0 = r => r.obs[0];
+      const mean = fn => this.stat(fn).mean;
+      const bd = [0, 1, 2].map(s => Array.from({ length: A.N }, (_, k) => mean(r => f0(r).bd[s][k])));
+      const evRuns = this.res.filter(r => f0(r).events > 0);
+      const evW = evRuns.reduce((a, r) => a + r.w, 0) || 1;
+      const deg = f0(this.res[0]) && evRuns.length ? [0, 1, 2].map(s => evRuns.reduce((a, r) => a + r.w * f0(r).degDays[s], 0) / evW) : null;
+      const totW = this.res.reduce((a, r) => a + r.w, 0) || 1;
+      const gain = [0, 1, 2].map(s => s ? this.res.reduce((a, r) => a + (f0(r).netEmp[s] > 0 ? r.w : 0), 0) / totW : 0);
+      return {
+        netEmp: [0, 1, 2].map(s => this.stat(r => f0(r).netEmp[s])), netSoc: [0, 1, 2].map(s => this.stat(r => f0(r).netSoc[s])),
+        bd, deg, gain, af: this.res.length ? this.res[0].af : 1,
+        dist: { w: this.res.map(r => r.w), n95: this.res.map(r => f0(r).netEmp[1]), ehmr: this.res.map(r => f0(r).netEmp[2]) },
+        sizes: this.sizes.map((N, j) => ({ N, n95: this.stat(r => o(j + 1)(r).netEmp[1]), ehmr: this.stat(r => o(j + 1)(r).netEmp[2]) })),
+        runs: this.res.length, eventRuns: evRuns.length, sample: this.sample
+      };
+    }
+  }
+
+  const api = { CompanyStudy, companySpec, companyView, incentivesOf, MonteCarlo, PolicyCompare, runPlan, shapePower, waveRatio, Rng, PARAMS, defaults, sheetCalc, sheetTraits, Simulation, A, employerTotal, societalTotal, govTotal, STRATS };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.PPEABM = api;
+})(typeof window !== 'undefined' ? window : this);
+
+</script>
+<script>
+{
+const M = window.PPEABM, A = M.A;
+const $ = s => document.querySelector(s), $$ = s => Array.from(document.querySelectorAll(s));
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const NAMES = ['No stockpile', 'N95 stockpile', 'EHMR stockpile'];
+const SHORT = ['None', 'N95', 'EHMR'];
+const probe = document.createElement('i'); probe.style.display = 'none'; document.body.appendChild(probe);
+const cssVar = n => { probe.style.color = `var(${n})`; return getComputedStyle(probe).color; }; // resolves light-dark() for canvas and SVG
+const scol = s => cssVar('--s' + s);
+const fmt$ = (v, d) => (v < 0 ? '−$' : '$') + Math.abs(v).toLocaleString('en-US', { maximumFractionDigits: d === undefined ? 0 : d, minimumFractionDigits: d === undefined ? 0 : d });
+const fmtS$ = (v, d) => (v > 0 ? '+' : '') + fmt$(v, d);
+const pct = (v, d) => (v * 100).toFixed(d === undefined ? 0 : d) + '%';
+const num = (v, d) => v.toLocaleString('en-US', { maximumFractionDigits: d || 0, minimumFractionDigits: d || 0 });
+
+// ------------------------------------------------------------------ parameters (saved in this browser)
+const KEY = 'ppe-abm-params-v1';
+let P = M.defaults();
+try { const s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (s) for (const k in s) if (k in P) P[k] = s[k]; } catch (e) { }
+function saveP() { try { localStorage.setItem(KEY, JSON.stringify(P)); } catch (e) { } }
+const META = {}; M.PARAMS.forEach(p => META[p.key] = p);
+
+// ------------------------------------------------------------------ tabs
+function showTab() {
+  const t = (location.hash || '#simulate').slice(1);
+  const ok = ['simulate', 'company', 'montecarlo', 'policies', 'parameters', 'about'].includes(t) ? t : 'simulate';
+  $$('[data-view]').forEach(v => v.classList.toggle('hide', v.id !== 'tab-' + ok));
+  $$('#tabs a').forEach(a => { if (a.dataset.tab === ok) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+  requestAnimationFrame(redrawAll);
+}
+window.addEventListener('hashchange', showTab);
+
+// ------------------------------------------------------------------ charts (SVG, drawn at their own width)
+const draws = new Map();
+function register(el, fn) { draws.set(el, fn); fn(); }
+function redrawAll() { for (const [el, fn] of draws) { if (!el.isConnected) { draws.delete(el); continue; } if (el.offsetParent !== null) fn(); } if (ui && ui.sim && $('#grid').offsetParent !== null) drawGrid(); }
+const ro = new ResizeObserver(() => redrawAll());
+ro.observe(document.body);
+
+function niceStep(v) { const e = Math.pow(10, Math.floor(Math.log10(v))), m = v / e; return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 5 ? 5 : 10) * e; }
+function niceMax(v) { if (!(v > 0)) return 1; return 4 * niceStep(v / 4); }
+function svgEl(tag, attrs) { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; }
+
+// cfg: {n, series:[{label,color,vals,dash}], yMax, yFmt, xFmt, refs:[{y,label}], bands:[[x0,x1]], stacked, xLabelEvery}
+function plot(box, cfg) {
+  const svg = box.querySelector('svg'); if (!svg) return;
+  const W = svg.clientWidth || 400, H = +svg.getAttribute('height');
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  svg.innerHTML = '';
+  const ink = cssVar('--ink'), mute = cssVar('--mute'), line = cssVar('--line');
+  const L = 46, R = cfg.rightPad || 64, T = 8, B = 22, iw = Math.max(10, W - L - R), ih = H - T - B;
+  const n = Math.max(2, cfg.n);
+  let ymax = cfg.yMax;
+  if (ymax === undefined) { let m = 0; for (const s of cfg.series) for (let i = 0; i < s.vals.length; i++) if (isFinite(s.vals[i])) m = Math.max(m, cfg.stacked ? 0 : s.vals[i]); if (cfg.stacked) { for (let i = 0; i < n; i++) { let t = 0; for (const s of cfg.series) t += s.vals[i] || 0; m = Math.max(m, t); } } for (const r of cfg.refs || []) m = Math.max(m, r.y); ymax = niceMax(m * 1.08); }
+  let ymin = 0, ystep = ymax / 4;
+  if (cfg.yMin === true) {
+    let lo = 0, hi = 0; for (const s of cfg.series) for (const v of s.vals) if (isFinite(v)) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
+    ystep = niceStep(Math.max(1e-9, (hi - lo) / 4)); ymin = Math.floor(lo / ystep) * ystep; ymax = Math.max(ymin + ystep, Math.ceil(hi / ystep) * ystep);
+  }
+  const x = i => L + (n === 1 ? 0 : i / (n - 1) * iw), y = v => T + ih - Math.min(1.02, (v - ymin) / (ymax - ymin)) * ih;
+  const yf = cfg.yFmt || (v => v);
+  const drawBands = () => { for (const [a, b] of cfg.bands || []) svg.appendChild(svgEl('rect', { x: x(a) - (cfg.bandPad || 0), y: T, width: Math.max(2, x(b) - x(a) + 2 * (cfg.bandPad || 0)), height: ih, fill: cfg.bandsOnTop ? ink : cssVar('--soft'), 'fill-opacity': cfg.bandsOnTop ? 0.16 : 1 })); };
+  if (!cfg.bandsOnTop) drawBands();
+  for (let v = ymin; v <= ymax + ystep * 1e-6; v += ystep) {
+    const yy = y(v);
+    svg.appendChild(svgEl('line', { x1: L, x2: L + iw, y1: yy, y2: yy, stroke: line, 'stroke-width': 1 }));
+    const t = svgEl('text', { x: L - 6, y: yy + 4, 'text-anchor': 'end', 'font-size': 12, fill: mute }); t.textContent = yf(v); svg.appendChild(t);
+  }
+  const ticks = cfg.xTicks || 5;
+  for (let k = 0; k <= ticks; k++) {
+    const i = Math.round((n - 1) * k / ticks), t = svgEl('text', { x: x(i), y: H - 5, 'text-anchor': k === 0 ? 'start' : k === ticks ? 'end' : 'middle', 'font-size': 12, fill: mute });
+    t.textContent = (cfg.xFmt || (i => i + 1))(i); svg.appendChild(t);
+  }
+  const labels = [];
+  if (cfg.stacked) {
+    const base = new Float64Array(n);
+    cfg.series.forEach((s, si) => {
+      let top = '', bot = '';
+      for (let i = 0; i < n; i++) { const v0 = base[i], v1 = v0 + (s.vals[i] || 0); top += (i ? 'L' : 'M') + x(i).toFixed(1) + ',' + y(v1).toFixed(1); bot = 'L' + x(i).toFixed(1) + ',' + y(v0).toFixed(1) + bot; }
+      svg.appendChild(svgEl('path', { d: top + bot + 'Z', fill: s.color, 'fill-opacity': 0.85, stroke: cssVar('--panel'), 'stroke-width': 1.5 }));
+      const last = n - 1, mid = base[last] + (s.vals[last] || 0) / 2;
+      if ((s.vals[last] || 0) > ymax * 0.06) labels.push({ y: y(mid), text: s.label, v: s.vals[last] });
+      for (let i = 0; i < n; i++) base[i] += s.vals[i] || 0;
+    });
+  } else {
+    for (const s of cfg.series) {
+      let d = '', started = false, lastI = -1;
+      const upto = s.upto === undefined ? n : s.upto;
+      for (let i = 0; i < upto; i++) { const v = s.vals[i]; if (!isFinite(v)) { started = false; continue; } d += (started ? 'L' : 'M') + x(i).toFixed(1) + ',' + y(v).toFixed(1); started = true; lastI = i; }
+      if (d) svg.appendChild(svgEl('path', { d, fill: 'none', stroke: s.color, 'stroke-width': 2, 'stroke-dasharray': s.dash || '', 'stroke-linejoin': 'round' }));
+      if (lastI >= 0 && cfg.series.length <= 4 && s.label && !cfg.noEndLabels) labels.push({ y: y(s.vals[lastI]), text: s.label, xx: x(lastI) });
+    }
+  }
+  if (cfg.bandsOnTop) drawBands();
+  for (const r of cfg.refs || []) {
+    const yy = y(r.y);
+    svg.appendChild(svgEl('line', { x1: L, x2: L + iw, y1: yy, y2: yy, stroke: ink, 'stroke-width': 1, 'stroke-dasharray': '4 3' }));
+    if (r.label) { const t = svgEl('text', { x: L + iw - 4, y: yy - 5, 'text-anchor': 'end', 'font-size': 12, fill: ink }); t.textContent = r.label; svg.appendChild(t); }
+  }
+  // direct labels at the right, nudged apart
+  labels.sort((a, b) => a.y - b.y);
+  for (let i = 1; i < labels.length; i++) if (labels[i].y - labels[i - 1].y < 14) labels[i].y = labels[i - 1].y + 14;
+  for (const lb of labels) { const t = svgEl('text', { x: L + iw + 6, y: Math.min(H - B, lb.y + 4), 'font-size': 12, fill: ink }); t.textContent = lb.text; svg.appendChild(t); }
+  // hover
+  const tip = box.querySelector('.tip') || box.appendChild(Object.assign(document.createElement('div'), { className: 'tip hide' }));
+  const cross = svgEl('line', { y1: T, y2: T + ih, stroke: ink, 'stroke-width': 1, opacity: 0 }); svg.appendChild(cross);
+  const hit = svgEl('rect', { x: L, y: T, width: iw, height: ih, fill: 'transparent' }); svg.appendChild(hit);
+  const move = ev => {
+    const r = svg.getBoundingClientRect(), px = (ev.touches ? ev.touches[0].clientX : ev.clientX) - r.left;
+    const i = Math.max(0, Math.min(n - 1, Math.round((px - L) / iw * (n - 1))));
+    const rows = cfg.series.filter(s => (s.upto === undefined || i < s.upto) && isFinite(s.vals[i])).map(s => `<span class="dot" style="background:${s.color}"></span>${esc(s.label || '')} ${esc(yf(s.vals[i], true))}`);
+    if (!rows.length) { tip.classList.add('hide'); cross.setAttribute('opacity', 0); return; }
+    cross.setAttribute('x1', x(i)); cross.setAttribute('x2', x(i)); cross.setAttribute('opacity', 0.4);
+    tip.innerHTML = `<b>${esc((cfg.tipX || cfg.xFmt || (k => k + 1))(i))}</b><br>` + rows.join('<br>');
+    tip.classList.remove('hide');
+    const bx = box.getBoundingClientRect();
+    tip.style.left = Math.max(80, Math.min(bx.width - 80, r.left - bx.left + x(i))) + 'px'; tip.style.top = (r.top - bx.top + T + 4) + 'px';
+  };
+  hit.addEventListener('mousemove', move); hit.addEventListener('touchstart', move, { passive: true });
+  hit.addEventListener('mouseleave', () => { tip.classList.add('hide'); cross.setAttribute('opacity', 0); });
+}
+
+function histogram(box, vals, weights, color, lo, hi, what) {
+  const svg = box.querySelector('svg'); const W = svg.clientWidth || 400, H = +svg.getAttribute('height');
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.innerHTML = '';
+  const L = 10, R = 10, T = 8, B = 24, iw = W - L - R, ih = H - T - B, nb = 30, bw = (hi - lo) / nb;
+  const bins = new Float64Array(nb); let tot = 0;
+  vals.forEach((v, i) => { const b = Math.max(0, Math.min(nb - 1, Math.floor((v - lo) / bw))); bins[b] += weights[i]; tot += weights[i]; });
+  const mx = Math.max(...bins) / tot || 1, x = v => L + (v - lo) / (hi - lo) * iw;
+  const ink = cssVar('--ink'), mute = cssVar('--mute');
+  const tip = box.querySelector('.tip') || box.appendChild(Object.assign(document.createElement('div'), { className: 'tip hide' }));
+  for (let b = 0; b < nb; b++) {
+    const h = bins[b] / tot / mx * ih, x0 = x(lo + b * bw) + 1, w = Math.max(1, iw / nb - 2);
+    const r = svgEl('rect', { x: x0, y: T + ih - h, width: w, height: Math.max(0, h), fill: color, rx: 2 }); svg.appendChild(r);
+    const hitR = svgEl('rect', { x: x0 - 1, y: T, width: w + 2, height: ih, fill: 'transparent' });
+    hitR.addEventListener('mousemove', () => { tip.innerHTML = `${esc(fmt$(lo + b * bw))} to ${esc(fmt$(lo + (b + 1) * bw))}<br>${pct(bins[b] / tot, 1)} ${what || 'of firms'}`; tip.classList.remove('hide'); tip.style.left = Math.max(70, Math.min(W - 70, x0 + w / 2)) + 'px'; tip.style.top = (T + ih - h + 30) + 'px'; });
+    hitR.addEventListener('mouseleave', () => tip.classList.add('hide'));
+    svg.appendChild(hitR);
+  }
+  if (lo < 0 && hi > 0) { svg.appendChild(svgEl('line', { x1: x(0), x2: x(0), y1: T, y2: T + ih, stroke: ink, 'stroke-width': 1.5 })); }
+  [lo, lo < 0 && hi > 0 ? 0 : (lo + hi) / 2, hi].forEach((v, k) => { const t = svgEl('text', { x: x(v), y: H - 6, 'font-size': 12, fill: mute, 'text-anchor': ['start', 'middle', 'end'][k] }); t.textContent = fmt$(v); svg.appendChild(t); });
+}
+
+// ------------------------------------------------------------------ single run
+const ui = { sim: null, playing: false, raf: 0, frame: 0, selected: null, layout: null };
+function quickSync() {
+  $('#q-mode').value = P.mode; $('#q-n95').value = Math.round(P.mix_n95 * 100); $('#q-ehmr').value = Math.round(P.mix_ehmr * 100);
+  $('#q-market').value = P.market_mode;
+  const fixed = P.mode === 'fixed';
+  $('#q-mix1').classList.toggle('hide', !fixed); $('#q-mix2').classList.toggle('hide', !fixed);
+  $('#q-yearlab').classList.toggle('hide', $('#q-timing').value !== 'forced');
+}
+function setP(k, v) { P[k] = v; saveP(); paramsChanged(); }
+$('#q-mode').addEventListener('change', e => setP('mode', e.target.value));
+$('#q-market').addEventListener('change', e => setP('market_mode', e.target.value));
+$('#q-n95').addEventListener('change', e => { const v = Math.max(0, Math.min(100, +e.target.value || 0)) / 100; P.mix_n95 = v; if (P.mix_n95 + P.mix_ehmr > 1) P.mix_ehmr = 1 - v; setP('mix_n95', v); });
+$('#q-ehmr').addEventListener('change', e => { const v = Math.max(0, Math.min(100 - P.mix_n95 * 100, +e.target.value || 0)) / 100; setP('mix_ehmr', v); });
+$('#q-timing').addEventListener('change', () => { quickSync(); resetSim(); });
+$('#q-year').addEventListener('change', resetSim);
+$('#q-seed').addEventListener('change', resetSim);
+
+function resetSim() {
+  stop();
+  const fy = Math.max(1, Math.round(+$('#q-year').value || 5)) - 1;
+  ui.sim = new M.Simulation(P, { seed: +$('#q-seed').value || 1, timing: $('#q-timing').value, forcedYear: fy, record: true });
+  ui.selected = null;
+  $('#firmpanel').innerHTML = '<div class="empty">Select a firm on the map to see its traits, its choices and how each strategy would have worked for it.</div>';
+  renderSim(true);
+}
+function stop() { ui.playing = false; cancelAnimationFrame(ui.raf); $('#b-play').textContent = 'Run'; }
+function play() {
+  if (!ui.sim || ui.sim.done) resetSim();
+  ui.playing = true; $('#b-play').textContent = 'Pause';
+  const loop = () => {
+    if (!ui.playing) return;
+    const sp = $('#q-speed').value, s = ui.sim;
+    ui.frame++;
+    let steps = 0;
+    if (s.phase === 'event') steps = sp === 'slow' ? (ui.frame % 4 === 0 ? 1 : 0) : sp === 'normal' ? (ui.frame % 2 === 0 ? 1 : 0) : 5;
+    else steps = sp === 'slow' ? (ui.frame % 24 === 0 ? 1 : 0) : sp === 'normal' ? (ui.frame % 8 === 0 ? 1 : 0) : 1;
+    let changed = false;
+    for (let i = 0; i < steps && !s.done; i++) { s.advance(); changed = true; if (s.phase === 'endyear') { s.advance(); } }
+    if (changed) renderSim(false);
+    if (s.done) { stop(); renderSim(true); return; }
+    ui.raf = requestAnimationFrame(loop);
+  };
+  ui.raf = requestAnimationFrame(loop);
+}
+$('#b-play').addEventListener('click', () => ui.playing ? stop() : play());
+$('#b-step').addEventListener('click', () => { stop(); if (!ui.sim || ui.sim.done) resetSim(); const s = ui.sim; s.advance(); if (s.phase === 'endyear') s.advance(); renderSim(true); });
+$('#b-end').addEventListener('click', () => { stop(); if (!ui.sim || ui.sim.done) resetSim(); ui.sim.runToEnd(); renderSim(true); });
+$('#b-reset').addEventListener('click', resetSim);
+
+function gridLayout(canvas, n) {
+  const W = canvas.clientWidth || 500;
+  const target = Math.max(300, Math.min(600, W * 0.95));
+  const cols = Math.max(8, Math.ceil(Math.sqrt(n * W / target)));
+  const cell = W / cols, rows = Math.ceil(n / cols);
+  return { W, cols, cell, rows, H: Math.ceil(rows * cell) };
+}
+function drawGrid() {
+  const c = $('#grid'), s = ui.sim; if (!s) return;
+  const firms = s.firms.slice().sort((a, b) => a.rank - b.rank);
+  const lay = gridLayout(c, firms.length); ui.layout = lay; ui.order = firms;
+  const dpr = window.devicePixelRatio || 1;
+  c.width = lay.W * dpr; c.height = lay.H * dpr; c.style.height = lay.H + 'px';
+  const g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, lay.W, lay.H);
+  const maxN = Math.sqrt(firms[0].N), cols = [scol(0), scol(1), scol(2)], crit = cssVar('--crit'), ink = cssVar('--ink'), soft = cssVar('--soft');
+  const inEvent = s.phase === 'event' && s.E;
+  firms.forEach((f, i) => {
+    const cx = (i % lay.cols) * lay.cell, cy = Math.floor(i / lay.cols) * lay.cell, pad = lay.cell * 0.08;
+    g.fillStyle = soft; g.fillRect(cx + 1, cy + 1, lay.cell - 2, lay.cell - 2);
+    const side = (lay.cell - 2 * pad) * (0.32 + 0.68 * Math.sqrt(f.N) / maxN), o = (lay.cell - side) / 2;
+    g.fillStyle = cols[f.strat];
+    g.beginPath(); g.roundRect ? g.roundRect(cx + o, cy + o, side, side, 2) : g.rect(cx + o, cy + o, side, side); g.fill();
+    if (inEvent && f.ev) { const st = f.ev[f.strat]; if (st.absent > f.tol * f.N) { g.strokeStyle = crit; g.lineWidth = Math.max(2, lay.cell * 0.09); g.strokeRect(cx + pad * 0.6, cy + pad * 0.6, lay.cell - pad * 1.2, lay.cell - pad * 1.2); } }
+    if (ui.selected === f.id) { g.strokeStyle = ink; g.lineWidth = 2; g.strokeRect(cx + 1, cy + 1, lay.cell - 2, lay.cell - 2); }
+  });
+}
+function firmAt(ev) {
+  const c = $('#grid'), r = c.getBoundingClientRect(), lay = ui.layout; if (!lay) return null;
+  const col = Math.floor((ev.clientX - r.left) / lay.cell), row = Math.floor((ev.clientY - r.top) / lay.cell), i = row * lay.cols + col;
+  return col >= 0 && col < lay.cols && i >= 0 && i < ui.order.length ? { f: ui.order[i], col, row } : null;
+}
+$('#grid').addEventListener('mousemove', ev => {
+  const h = firmAt(ev), tip = $('#gridtip'); if (!h) { tip.classList.add('hide'); return; }
+  const f = h.f, s = ui.sim; let extra = '';
+  if (s.phase === 'event' && f.ev) extra = `<br>Absent today: ${pct(f.ev[f.strat].absent / f.N)} (absorbs ${pct(f.tol)})`;
+  tip.innerHTML = `<b>Firm ${f.id + 1}</b>: ${num(f.N)} workers<br>${NAMES[f.strat]}${extra}`;
+  const c = $('#grid'), stage = c.parentElement.getBoundingClientRect(), r = c.getBoundingClientRect();
+  tip.style.left = Math.max(90, Math.min(stage.width - 90, r.left - stage.left + (h.col + 0.5) * ui.layout.cell)) + 'px';
+  tip.style.top = (r.top - stage.top + h.row * ui.layout.cell) + 'px'; tip.classList.remove('hide');
+});
+$('#grid').addEventListener('mouseleave', () => $('#gridtip').classList.add('hide'));
+$('#grid').addEventListener('click', ev => { const h = firmAt(ev); if (!h) return; ui.selected = h.f.id; drawGrid(); renderFirm(); });
+
+function renderStatus() {
+  const s = ui.sim, H = s.H;
+  const yr = Math.min(s.year + 1, H);
+  let phase = s.done ? `Run finished: ${H} years` : s.phase === 'event' ? `Year ${s.year + 1}: pandemic, day ${s.E.day} of ${s.E.D}` : `Year ${yr} of ${H}`;
+  const cnt = [0, 0, 0], wk = [0, 0, 0]; let W = 0; for (const f of s.firms) { cnt[f.strat]++; wk[f.strat] += f.N; W += f.N; }
+  let mk = '';
+  if (s.phase === 'event' && s.E.day > 0) { const d = s.E.day - 1; mk = `<div><b>${pct(s.E.phi[d])}</b> <span>of requests filled today, at ${s.E.mult[d].toFixed(1)}× price</span></div>`; }
+  $('#status').innerHTML = `<div><b>${esc(phase)}</b></div>
+    <div><b>${pct((wk[1] + wk[2]) / W)}</b> <span>of workers covered (${cnt[1]} N95 and ${cnt[2]} EHMR firms of ${s.firms.length})</span></div>${mk}`;
+}
+function renderEventCharts() {
+  const s = ui.sim, E = s.E || s.lastEvent;
+  const boxes = ['#c-abs', '#c-fill', '#c-price'].map(q => $(q));
+  if (!E) {
+    boxes.forEach(b => { draws.delete(b); b.querySelector('svg').innerHTML = ''; let e = b.querySelector('.empty'); if (!e) { e = document.createElement('div'); e.className = 'empty'; b.appendChild(e); } e.textContent = s.done ? 'No pandemic occurred in this run.' : 'No pandemic yet in this run.'; b.querySelector('svg').classList.add('hide'); });
+    return;
+  }
+  boxes.forEach(b => { const e = b.querySelector('.empty'); if (e) e.remove(); b.querySelector('svg').classList.remove('hide'); });
+  const upto = s.phase === 'event' ? E.day : E.D;
+  const series = [];
+  let tolW = 0, NW = 0; for (const f of s.firms) { tolW += f.tol * f.N; NW += f.N; }
+  for (let k = 0; k < 3; k++) if (E.grpN[k] > 0) series.push({ label: SHORT[k], color: scol(k), vals: Array.from(E.grpAbs[k], v => v / E.grpN[k]), upto });
+  const xf = i => 'Day ' + (i + 1);
+  register(boxes[0], () => plot(boxes[0], { n: E.D, series, noEndLabels: true, rightPad: 12, yFmt: v => pct(v), xFmt: i => String(i + 1), tipX: xf, refs: [{ y: tolW / NW, label: 'Typical absence a firm absorbs' }] }));
+  register(boxes[1], () => plot(boxes[1], { n: E.D, noEndLabels: true, rightPad: 12, series: [{ label: 'Filled', color: scol(0), vals: Array.from(E.phi), upto }], yMax: 1, yFmt: v => pct(v), xFmt: i => String(i + 1), tipX: xf }));
+  register(boxes[2], () => plot(boxes[2], { n: E.D, noEndLabels: true, rightPad: 12, series: [{ label: 'Price', color: scol(0), vals: Array.from(E.mult), upto }], yMax: Math.max(2, niceMax(P.market_mode === 'fixed' ? P.mult_surge : P.price_cap)), yFmt: (v, t) => t ? v.toFixed(1) + '×' : v.toFixed(0) + '×', xFmt: i => String(i + 1), tipX: xf }));
+}
+function renderAdoption() {
+  const s = ui.sim, h = s.history, box = $('#c-adopt'), H = s.H;
+  const vals = [1, 2].map(k => { const a = new Array(H).fill(NaN); h.forEach((r, i) => a[i] = r.workers[k] / r.totalWorkers); return a; });
+  const bands = h.filter(r => r.event).map(r => [r.year, r.year]);
+  if (s.phase === 'event') bands.push([s.year, s.year]);
+  register(box, () => plot(box, { n: H, stacked: true, series: [{ label: 'N95', color: scol(1), vals: vals[0].map(v => isFinite(v) ? v : 0) }, { label: 'EHMR', color: scol(2), vals: vals[1].map(v => isFinite(v) ? v : 0) }], yMax: 1, yFmt: v => pct(v), xFmt: i => 'Yr ' + (i + 1), tipX: i => 'Year ' + (i + 1), bands, bandsOnTop: true, bandPad: box.querySelector('svg').clientWidth / H / 2.4, xTicks: Math.min(5, H - 1) }));
+}
+function renderSim(full) {
+  if (!ui.sim) return;
+  renderStatus(); drawGrid(); renderEventCharts();
+  if (full || ui.sim.phase !== 'event') renderAdoption();
+  if (full || ui.sim.done) renderRunResults();
+  if (ui.selected !== null && (full || ui.frame % 10 === 0)) renderFirm();
+}
+
+const CATS = [
+  ['Stockpile purchases and restocking', A.PURCH], ['Storage, management, readiness, fees', A.HOLD], ['Event-time purchases, fit testing, cleaning', A.EVOPS],
+  ['Lost output from absence', A.ABS], ['Disruption above what the firm absorbs', A.CONT], ["Workers' comp claims", A.WC], ['Legal costs', A.LEGAL],
+  ['Smoke season: filters, cleaning, evaluations', A.SMOPS], ['Smoke season: lost output', A.SMLOSS], ['Credits received', A.CREDIT], ['Buyback received', A.BUYBACK], ['Stock left at the end (value)', A.RESID]
+];
+function breakdownTable(bd, withSoc, scale, unit) {
+  scale = scale || 1; unit = unit || 'per worker per year';
+  const d = scale === 1 ? 2 : 0;
+  const emp = bd.map(a => CATS.reduce((t, [, k]) => t + a[k], 0) * scale);
+  const soc = bd.map(a => M.societalTotal(a) * scale);
+  let rows = CATS.filter(([, k]) => bd.some(a => Math.abs(a[k]) > 0.005)).map(([n, k]) => `<tr><td>${n}</td>${bd.map(a => `<td>${fmt$(a[k] * scale, d)}</td>`).join('')}</tr>`).join('');
+  rows += `<tr class="tot"><td>Total cost to the employer, ${unit}</td>${emp.map(v => `<td>${fmt$(v, d)}</td>`).join('')}</tr>`;
+  rows += `<tr><td>Net benefit vs no stockpile, employer</td>${emp.map((v, i) => `<td class="${i ? (emp[0] - v >= 0 ? 'pos' : 'neg') : ''}">${i ? fmtS$(emp[0] - v, d) : ''}</td>`).join('')}</tr>`;
+  if (withSoc) rows += `<tr><td>Net benefit vs no stockpile, society</td>${soc.map((v, i) => `<td class="${i ? (soc[0] - v >= 0 ? 'pos' : 'neg') : ''}">${i ? fmtS$(soc[0] - v, d) : ''}</td>`).join('')}</tr>`;
+  return `<div class="scroll"><table class="stack"><thead><tr><th>${unit[0].toUpperCase() + unit.slice(1)} (present value)</th><th>No stockpile</th><th>N95</th><th>EHMR</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+function renderRunResults() {
+  const s = ui.sim, el = $('#runresults');
+  if (!s.done) { el.innerHTML = `<div class="empty">Results appear when the run reaches its last year (now year ${Math.min(s.year + 1, s.H)} of ${s.H}).</div>`; return; }
+  const bd = s.breakdown(), emp = bd.map(a => M.employerTotal(a)), soc = bd.map(a => M.societalTotal(a));
+  const n1 = emp[0] - emp[1], n2 = emp[0] - emp[2];
+  const fr = s.firmResults(); let g1 = 0, g2 = 0; fr.forEach(f => { if (f.netEmp[1] > 0) g1++; if (f.netEmp[2] > 0) g2++; });
+  const ev = s.events.length;
+  const head = ev ? `In this history, with ${ev === 1 ? 'one pandemic' : ev + ' pandemics'}, an EHMR stockpile ${n2 >= 0 ? 'returned' : 'cost'} ${fmt$(Math.abs(n2))} and an N95 stockpile ${n1 >= 0 ? 'returned' : 'cost'} ${fmt$(Math.abs(n1))} per worker per year, against holding nothing.`
+    : `With no pandemic in this history, holding a stockpile cost ${fmt$(-n1)} (N95) and ${fmt$(-n2)} (EHMR) per worker per year more than holding nothing.`;
+  el.innerHTML = `<p class="big">${esc(head)}</p>
+    <p class="mute">Every firm is simulated under all three strategies on the same pandemics and smoke seasons, so these are paired comparisons. Stockpiling would have paid off for ${pct(g1 / fr.length)} of firms with N95s and ${pct(g2 / fr.length)} with EHMRs. Benefits to society add medical costs, deaths and onward cases avoided, and leave out transfers such as comp claims and incentives.</p>
+    ${breakdownTable(bd, true)}
+    <p class="mute" style="margin-bottom:0">Annualized over ${s.H} years at a ${pct(P.disc, 1)} discount rate, averaged over all ${num(fr.reduce((t, f) => t + f.N, 0))} workers. Negative entries are money coming back to the firm.</p>`;
+}
+function renderFirm() {
+  const s = ui.sim, f = s.firms[ui.selected], el = $('#firmpanel'); if (!f) return;
+  const hist = Array.from(f.stratHist).slice(0, Math.min(s.year + (s.phase === 'year' ? 0 : 1), s.H));
+  let res = '';
+  if (s.done) {
+    const r = s.firmResults()[f.id];
+    res = `<p style="margin:10px 0 4px"><b>How each strategy would have worked for this firm</b></p>
+    <table><thead><tr><th></th><th>N95</th><th>EHMR</th></tr></thead><tbody>
+    <tr><td>Net benefit vs none, employer</td><td class="${r.netEmp[1] >= 0 ? 'pos' : 'neg'}">${fmtS$(r.netEmp[1], 2)}</td><td class="${r.netEmp[2] >= 0 ? 'pos' : 'neg'}">${fmtS$(r.netEmp[2], 2)}</td></tr>
+    <tr><td>Net benefit vs none, society</td><td>${fmtS$(r.netSoc[1], 2)}</td><td>${fmtS$(r.netSoc[2], 2)}</td></tr></tbody></table>
+    <p class="mute" style="margin:4px 0 0">Per worker per year.</p>`;
+  }
+  el.innerHTML = `<h3>Firm ${f.id + 1}: ${NAMES[f.strat]}</h3>
+    <dl><dt>Covered workers</dt><dd>${num(f.N)}</dd><dt>Compensation per hour</dt><dd>${fmt$(f.comp_hr, 2)}</dd>
+    <dt>Absence it absorbs before output falls</dt><dd>${pct(f.tol)}</dd><dt>Value lost per day above that, × pay</dt><dd>${f.var_mult.toFixed(1)}</dd>
+    <dt>Smoke-prone region</dt><dd>${f.smokeProne ? 'Yes' : 'No'}</dd><dt>Uses respirators routinely</dt><dd>${f.routine ? 'Yes' : 'No'}</dd>
+    <dt>Perceived pandemic risk now</dt><dd>${pct(s.perceivedRisk(f), 2)} a year</dd></dl>
+    <button id="b-examine" style="margin:4px 0 10px">Examine this company on its own</button>
+    <div class="mute">Strategy by year</div><div class="strip">${hist.map(k => `<i style="background:${scol(k)}" title="${SHORT[k]}"></i>`).join('')}${'<i style="background:var(--soft)"></i>'.repeat(Math.max(0, s.H - hist.length))}</div>
+    <div class="chart" id="c-firm" style="margin-top:12px"><h3 style="font-size:15px">Absence in the last pandemic under each strategy</h3><p class="sub">${[1, 2, 0].map(k => `<span style="white-space:nowrap;margin-right:12px"><i class="dot" style="background:${scol(k)}"></i>${SHORT[k]}</span>`).join('')}</p><svg height="150"></svg></div>${res}`;
+  $('#b-examine').addEventListener('click', () => {
+    setCompany({ N: f.N, comp_hr: +f.comp_hr.toFixed(2), tol: f.tol, var_mult: +f.var_mult.toFixed(1), smokeMean: f.smokeMean, smoke_share: f.smoke_share, routine: f.routine, bias: f.bias });
+    location.hash = '#company'; window.scrollTo(0, 0); runCompany();
+  });
+  const box = $('#c-firm');
+  if (f.series && (s.E || s.lastEvent)) {
+    const E = s.E || s.lastEvent, upto = s.phase === 'event' ? E.day : E.D;
+    register(box, () => plot(box, { n: E.D, noEndLabels: true, rightPad: 12, series: [0, 1, 2].map(k => ({ label: SHORT[k], color: scol(k), vals: Array.from(f.series[k]), upto })), yFmt: v => pct(v), xFmt: i => String(i + 1), tipX: i => 'Day ' + (i + 1), refs: [{ y: f.tol, label: 'Absorbs' }] }));
+  } else { draws.delete(box); box.querySelector('svg').remove(); box.insertAdjacentHTML('beforeend', '<div class="empty">No pandemic yet.</div>'); }
+}
+
+// ------------------------------------------------------------------ one company
+const CKEY = 'ppe-abm-company-v1';
+function typicalCompany() { return { N: Math.round(P.size_median), comp_hr: P.comp_hr, tol: P.tol, var_mult: P.var_mult, smokeMean: +(P.smoke_days_prone * P.smoke_prone_share).toFixed(1), smoke_share: P.smoke_share, routine: false, bias: P.perc_median }; }
+let C = typicalCompany();
+try { const c = JSON.parse(localStorage.getItem(CKEY) || 'null'); if (c && c.N > 0) C = Object.assign(C, c); } catch (e) { }
+const CF = [['c-N', 'N', 1, 1], ['c-comp', 'comp_hr', 1, 5], ['c-tol', 'tol', 100, 0], ['c-var', 'var_mult', 1, 0], ['c-smoke', 'smokeMean', 1, 0], ['c-share', 'smoke_share', 100, 0], ['c-bias', 'bias', 100, 0.01]];
+function setCompany(c) { C = Object.assign({}, C, c); try { localStorage.setItem(CKEY, JSON.stringify(C)); } catch (e) { } syncCompany(); }
+function syncCompany() {
+  for (const [id, k, sc] of CF) $('#' + id).value = +(C[k] * sc).toPrecision(6);
+  $('#c-routine').checked = !!C.routine;
+  const mix = P.mode === 'fixed' ? `${pct(P.mix_n95)} of them holding N95s and ${pct(P.mix_ehmr)} EHMRs` : 'firms deciding each year whether to stockpile';
+  $('#c-market').textContent = `The rest of the market: ${P.n_firms} firms with ${mix}, and a ${P.market_mode === 'shared' ? 'shared, supply-limited' : 'fixed'} respirator market (change these on the Single run or Parameters tabs).`;
+}
+for (const [id, k, sc, mn] of CF) $('#' + id).addEventListener('change', e => { let v = +e.target.value; if (!isFinite(v)) return syncCompany(); v = Math.max(mn, v) / sc; if (k === 'N') v = Math.max(1, Math.round(v)); if (k === 'tol' || k === 'smoke_share') v = Math.min(1, v); setCompany({ [k]: v }); });
+$('#c-routine').addEventListener('change', e => setCompany({ routine: e.target.checked }));
+$$('.presets [data-n]').forEach(b => b.addEventListener('click', () => setCompany({ N: +b.dataset.n })));
+$('#c-typical').addEventListener('click', () => setCompany(typicalCompany()));
+$('#c-timing').addEventListener('change', e => $('#c-yearlab').classList.toggle('hide', e.target.value !== 'forced'));
+const SWEEP = [20, 50, 100, 250, 500, 1000, 2500, 10000];
+let cJob = null, cView = 'worker';
+function runCompany() {
+  if (cJob && !cJob.done) return;
+  const fy = Math.max(1, +$('#c-year').value || 5) - 1;
+  const sizes = SWEEP.filter(n => n !== C.N);
+  const st = new M.CompanyStudy(P, Object.assign({}, C), +$('#c-runs').value, $('#c-timing').value, fy, sizes);
+  cJob = { st, stopped: false, P: Object.assign({}, P), C: Object.assign({}, C), timing: $('#c-timing').value };
+  $('#c-run').disabled = true; $('#c-stop').disabled = false;
+  const tick = () => {
+    if (cJob.stopped) return finishCompany();
+    const t0 = performance.now();
+    while (performance.now() - t0 < 40 && !st.done) st.step(1);
+    $('#c-prog').style.width = pct(st.i / st.plan.length, 1); $('#c-progtxt').textContent = `${st.i} of ${st.plan.length} runs`;
+    if (st.done) finishCompany(); else setTimeout(tick, 0);
+  };
+  tick();
+}
+$('#c-run').addEventListener('click', runCompany);
+$('#c-stop').addEventListener('click', () => { if (cJob) cJob.stopped = true; });
+function finishCompany() {
+  $('#c-run').disabled = false; $('#c-stop').disabled = true;
+  cJob.done = true;
+  if (!cJob.st.res.length) return;
+  cJob.sum = cJob.st.summary(); renderCompany();
+}
+function renderCompany() {
+  const { sum: S, P: PP, C: CC, timing } = cJob, N = CC.N, tot = cView === 'company', sc = tot ? N : 1, unit = tot ? 'company total per year' : 'per worker per year', d = tot ? 0 : 2;
+  const spec = M.companySpec(PP, CC), view = M.companyView(PP, CC);
+  const m = v => fmt$(v * sc, d), ms = v => fmtS$(v * sc, d);
+  const e1 = S.netEmp[1].mean, e2 = S.netEmp[2].mean, best = e2 >= e1 ? 2 : 1, bv = Math.max(e1, e2);
+  const title = bv > 0
+    ? `For this ${num(N)}-worker company, ${best === 2 ? 'an EHMR' : 'an N95'} stockpile is worth about ${fmt$(bv * N)} a year to the employer (${fmt$(bv, 2)} per worker) over holding nothing.`
+    : `For this ${num(N)}-worker company, neither stockpile pays for itself on average: the better one, ${best === 2 ? 'EHMRs' : 'N95s'}, costs about ${fmt$(-bv * N)} a year more than holding nothing (${fmt$(-bv, 2)} per worker).`;
+  const pm = st => `${ms(st.mean)} <small>\u00b1 ${fmt$(2 * st.se * sc, d)}</small>`;
+  const deg = S.deg;
+  const rows = [
+    ['Upfront purchase (one time)', m(spec.n95.upfront / N), m(spec.ehmr.upfront / N)],
+    ['What is held', `${num(spec.n95.units)} N95s`, `${num(spec.ehmr.faces)} facepieces, ${num(spec.ehmr.pairs)} filter pairs`],
+    ['Storage', `${spec.n95.pallets.toFixed(1)} pallet positions`, `${spec.ehmr.pallets.toFixed(1)} pallet positions`],
+    ['Yearly cost of holding it, with replacement at expiry', m((spec.n95.hold + spec.n95.replace) / N), m((spec.ehmr.hold + spec.ehmr.replace) / N)],
+    ['Expected net benefit vs no stockpile, employer', pm(S.netEmp[1]), pm(S.netEmp[2])],
+    ['Expected net benefit vs no stockpile, society', pm(S.netSoc[1]), pm(S.netSoc[2])],
+    [`Chance it pays off for the employer over ${PP.years} years`, pct(S.gain[1]), pct(S.gain[2])],
+    ['Break-even annual pandemic risk (Sheet formulas)', isFinite(view.full.n95.pstar) ? pct(view.full.n95.pstar, 2) : 'n/a', isFinite(view.full.ehmr.pstar) ? pct(view.full.ehmr.pstar, 2) : 'n/a'],
+    deg ? [`Days disrupted per pandemic (no stockpile: ${deg[0].toFixed(0)})`, deg[1].toFixed(0), deg[2].toFixed(0)] : null
+  ].filter(Boolean);
+  const pv = view.perceived, bestOwn = Math.max(pv.n95.net, pv.ehmr.net - PP.ehmr_penalty);
+  const own = `Counting ${pct(PP.recognition)} of the willingness and continuity benefits and seeing pandemic risk at ${pct(CC.bias)} of its true level, this company would value an EHMR stockpile at ${fmtS$(pv.ehmr.net * sc, d)} and an N95 stockpile at ${fmtS$(pv.n95.net * sc, d)} (${unit}), with any incentives set on the Parameters tab.
+    ${view.mandated ? 'It is large enough to fall under the mandate set on the Parameters tab.' : ''} When it reviews the question, it would choose to stockpile ${pct(view.pStock)} of the time${view.pStock > 0.02 ? `, mostly ${view.pEhmr >= 0.5 ? 'EHMRs' : 'N95s'}` : ''}.
+    ${bestOwn < 0 ? `An annual credit of about ${fmt$(view.creditToBreakEven, 2)} per worker (${fmt$(view.creditToBreakEven * N)} a year) would make stockpiling break even in its own estimate.` : 'In its own estimate, stockpiling already pays.'}`;
+  $('#cout').innerHTML = `<h2 style="margin:20px 0 6px">${esc(title)}</h2>
+    <p class="mute lead">${S.runs} runs of ${PP.years} years (${S.eventRuns} with a pandemic${timing === 'weighted' ? ', weighted by probability' : ''}). Expected values are averages over those histories, with about 95% intervals. Money is in present value, spread evenly over the years.</p>
+    <div class="bar" style="margin:10px 0"><span class="mute">Show money as</span><div class="seg" role="group"><button data-v="worker" aria-pressed="${!tot}">Per worker per year</button><button data-v="company" aria-pressed="${tot}">Company total per year</button></div></div>
+    <div class="panel scroll"><table class="glance stack"><thead><tr><th>${esc(unit[0].toUpperCase() + unit.slice(1))}</th><th>N95 stockpile</th><th>EHMR stockpile</th></tr></thead><tbody>
+      ${rows.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join('')}</tbody></table></div>
+    <div class="panel" style="margin:16px 0"><h3>Would this company stockpile on its own?</h3><p style="margin:6px 0 0">${own}</p></div>
+    <div class="two">
+      <div class="panel chart" id="ch1"><h3>N95 stockpile vs none, by history</h3><p class="sub">Employer net benefit, ${esc(unit)}</p><svg height="160"></svg></div>
+      <div class="panel chart" id="ch2"><h3>EHMR stockpile vs none, by history</h3><p class="sub">Employer net benefit, ${esc(unit)}</p><svg height="160"></svg></div>
+    </div>
+    <div class="two" style="margin-top:16px">
+      <div class="panel chart" id="csample"><h3>Absence in one simulated pandemic</h3><p class="sub">Share of this company&rsquo;s workers absent each day under each strategy ${[1, 2, 0].map(k => `<span style="white-space:nowrap;margin-left:8px"><i class="dot" style="background:${scol(k)}"></i>${SHORT[k]}</span>`).join('')}</p><svg height="170"></svg></div>
+      <div class="panel chart" id="csize"><h3>Does workforce size matter?</h3><p class="sub">Employer net benefit per worker per year, the same company at other sizes</p><svg height="170"></svg></div>
+    </div>
+    <p class="mute lead">Per worker, size matters little in this model: costs and losses scale with the workforce, so a larger company mainly sees larger totals, and differences of a few dollars between sizes are mostly simulation noise. Size starts to matter if you add a fixed cost per company or let the largest buyers be served first in a shortage (both on the Parameters tab).</p>
+    <div class="panel" style="margin:16px 0 40px">${breakdownTable(S.bd, true, sc, unit)}</div>`;
+  $$('#cout .seg button').forEach(b => b.addEventListener('click', () => { cView = b.dataset.v; renderCompany(); }));
+  const dist = S.dist, all = dist.n95.concat(dist.ehmr).map(v => v * sc).sort((a, b) => a - b);
+  const lo = Math.min(-1, all[Math.floor(all.length * 0.01)]), hi = Math.max(1, all[Math.floor(all.length * 0.99)]);
+  register($('#ch1'), () => histogram($('#ch1'), dist.n95.map(v => v * sc), dist.w, scol(1), lo, hi, 'of histories'));
+  register($('#ch2'), () => histogram($('#ch2'), dist.ehmr.map(v => v * sc), dist.w, scol(2), lo, hi, 'of histories'));
+  const smp = S.sample, sb = $('#csample');
+  if (smp) register(sb, () => plot(sb, { n: smp.D, noEndLabels: true, rightPad: 12, series: [0, 1, 2].map(k => ({ label: SHORT[k], color: scol(k), vals: smp.series[k] })), yFmt: v => pct(v), xFmt: i => String(i + 1), tipX: i => 'Day ' + (i + 1), refs: [{ y: smp.tol, label: 'Absence it absorbs' }] }));
+  else { sb.querySelector('svg').remove(); sb.insertAdjacentHTML('beforeend', '<div class="empty">No pandemic in these runs.</div>'); }
+  const pts = S.sizes.map(z => ({ N: z.N, a: z.n95.mean, b: z.ehmr.mean })).concat([{ N, a: e1, b: e2, me: true }]).sort((x, y) => x.N - y.N);
+  const zb = $('#csize');
+  register(zb, () => plot(zb, { n: pts.length, xTicks: pts.length - 1, series: [{ label: 'N95', color: scol(1), vals: pts.map(p => p.a) }, { label: 'EHMR', color: scol(2), vals: pts.map(p => p.b) }], yMin: true, yFmt: (v, t) => fmt$(v, t ? 2 : 0), xFmt: i => pts[i].me ? num(pts[i].N) + '*' : (pts[i].N >= 1000 ? pts[i].N / 1000 + 'k' : String(pts[i].N)), tipX: i => num(pts[i].N) + ' workers' + (pts[i].me ? ' (this company)' : ''), refs: [{ y: 0, label: '' }] }));
+}
+
+// ------------------------------------------------------------------ many runs
+let mcJob = null;
+$('#m-timing').addEventListener('change', e => $('#m-yearlab').classList.toggle('hide', e.target.value !== 'forced'));
+$('#m-run').addEventListener('click', () => {
+  const R = +$('#m-runs').value, timing = $('#m-timing').value, fy = Math.max(1, +$('#m-year').value || 5) - 1;
+  const mc = new M.MonteCarlo(P, R, timing, fy); mcJob = { mc, stopped: false, P: Object.assign({}, P), timing };
+  $('#m-run').disabled = true; $('#m-stop').disabled = false;
+  const tick = () => {
+    if (mcJob.stopped) return finishMC();
+    const t0 = performance.now(); let p = 0;
+    while (performance.now() - t0 < 40 && !mc.done) p = mc.step(1);
+    $('#m-prog').style.width = pct(mc.i / mc.plan.length, 1); $('#m-progtxt').textContent = `${mc.i} of ${mc.plan.length} runs`;
+    if (mc.done) finishMC(); else setTimeout(tick, 0);
+  };
+  tick();
+});
+$('#m-stop').addEventListener('click', () => { if (mcJob) mcJob.stopped = true; });
+function finishMC() {
+  $('#m-run').disabled = false; $('#m-stop').disabled = true;
+  const { mc, P: PP, timing } = mcJob; if (!mc.runs.length) return;
+  const s = mc.summary();
+  { const e = s.breakdown.map(a => M.employerTotal(a)), so = s.breakdown.map(a => M.societalTotal(a)); s.netEmp = [0, e[0] - e[1], e[0] - e[2]]; s.netSoc = [0, so[0] - so[1], so[0] - so[2]]; }
+  const sc = M.sheetCalc(PP, M.sheetTraits(PP), PP.p_event, PP.f0, PP.mult_surge, 1);
+  const better = s.netEmp[2] >= s.netEmp[1] ? 2 : 1;
+  const title = `On average, ${better === 2 ? 'an EHMR' : 'an N95'} stockpile ${s.netEmp[better] >= 0 ? 'pays the employer' : 'costs the employer'} ${fmt$(Math.abs(s.netEmp[better]))} per worker per year; ${better === 2 ? 'an N95' : 'an EHMR'} stockpile ${s.netEmp[3 - better] >= 0 ? 'pays' : 'costs'} ${fmt$(Math.abs(s.netEmp[3 - better]))}.`;
+  const recs = mc.firmRecs;
+  const all = recs.map(r => r[2]).concat(recs.map(r => r[3])).sort((a, b) => a - b);
+  const lo = Math.min(-10, all[Math.floor(all.length * 0.01)]), hi = Math.max(10, all[Math.floor(all.length * 0.99)]);
+  const adaptive = PP.mode === 'adaptive';
+  $('#mcout').innerHTML = `<h2 style="margin:20px 0 6px">${esc(title)}</h2>
+   <p class="mute lead">Worker-weighted averages over ${s.runs} runs of ${PP.years} years and ${PP.n_firms} firms (${s.eventRuns} runs with a pandemic${timing === 'weighted' ? ', weighted by probability' : ''}). Each firm is compared with itself holding no stockpile.</p>
+   <div class="kpis">
+     <div class="kpi"><b class="${s.netEmp[1] >= 0 ? 'pos' : 'neg'}">${fmtS$(s.netEmp[1], 2)}</b><span>N95 vs none, employer, per worker per year</span></div>
+     <div class="kpi"><b class="${s.netEmp[2] >= 0 ? 'pos' : 'neg'}">${fmtS$(s.netEmp[2], 2)}</b><span>EHMR vs none, employer</span></div>
+     <div class="kpi"><b>${fmtS$(s.netSoc[1], 2)}</b><span>N95 vs none, society</span></div>
+     <div class="kpi"><b>${fmtS$(s.netSoc[2], 2)}</b><span>EHMR vs none, society</span></div>
+     <div class="kpi"><b>${pct(s.shareFirmsGain[1])} / ${pct(s.shareFirmsGain[2])}</b><span>Firm histories where N95 / EHMR stockpiling paid off for the employer</span></div>
+   </div>
+   <div class="two">
+     <div class="panel chart" id="h1"><h3>N95 stockpile vs none, by firm and history</h3><p class="sub">Employer net benefit, $ per worker per year</p><svg height="170"></svg></div>
+     <div class="panel chart" id="h2"><h3>EHMR stockpile vs none, by firm and history</h3><p class="sub">Employer net benefit, $ per worker per year</p><svg height="170"></svg></div>
+   </div>
+   <p class="mute lead">Most histories have no pandemic, so most firms pay for stock they never use (left of zero); the average is carried by the minority of histories with a pandemic. That gap between the typical outcome and the average is one reason firms under-stockpile without an incentive.</p>
+   <div class="panel" style="margin:16px 0">${breakdownTable(s.breakdown, true)}
+   <p class="mute" style="margin-bottom:0">For reference, the Sheet&rsquo;s expected values with these inputs are ${fmt$(sc.n95.net, 2)} (N95) and ${fmt$(sc.ehmr.net, 2)} (EHMR) per worker per year, for one typical firm with a fixed market. The simulation differs for three reasons: absence follows a daily curve, which keeps firms above their tolerance longer than the Sheet&rsquo;s flat 20-day peak (raising the value of protection); in a shared market, the more firms that stockpile, the more those without stock can buy (lowering it); and firms differ in wages, tolerance and smoke exposure.</p></div>
+   ${adaptive ? `<div class="panel chart" id="madopt" style="margin-bottom:16px"><h3>Workers covered by a stockpile, average across runs</h3><p class="sub">Firms decide each year</p><svg height="170"></svg></div>` : ''}
+   <div class="btns" style="margin:0 0 40px"><button id="m-copy">Copy firm-level results as CSV</button><button id="m-dl">Download CSV</button> <span class="mute" id="m-copymsg"></span></div>`;
+  const w = recs.map(r => r[0] * r[1]);
+  register($('#h1'), () => histogram($('#h1'), recs.map(r => r[2]), w, scol(1), lo, hi));
+  register($('#h2'), () => histogram($('#h2'), recs.map(r => r[3]), w, scol(2), lo, hi));
+  if (adaptive) { const b = $('#madopt'); register(b, () => plot(b, { n: PP.years, stacked: true, series: [{ label: 'N95', color: scol(1), vals: s.covMean.map(c => c[0]) }, { label: 'EHMR', color: scol(2), vals: s.covMean.map(c => c[1]) }], yMax: 1, yFmt: v => pct(v), xFmt: i => 'Yr ' + (i + 1), tipX: i => 'Year ' + (i + 1) })); }
+  const csv = () => 'run_weight,workers,net_n95_employer,net_ehmr_employer,net_n95_society,net_ehmr_society,had_pandemic,final_strategy\n' + recs.map(r => [r[0].toExponential(6), r[1], r[2].toFixed(3), r[3].toFixed(3), r[4].toFixed(3), r[5].toFixed(3), r[6], SHORT[r[7]]].join(',')).join('\n');
+  $('#m-copy').addEventListener('click', () => copyText(csv(), '#m-copymsg'));
+  if (inClaude && dlNS === null) $('#m-dl').classList.add('hide');
+  $('#m-dl').addEventListener('click', () => download('ppe-abm-firm-results.csv', csv(), '#m-copymsg'));
+}
+function copyText(t, msgSel) { navigator.clipboard.writeText(t).then(() => { $(msgSel).textContent = 'Copied.'; }, () => { $(msgSel).textContent = 'Copying was blocked here; use Download, or open the standalone file.'; }); }
+// In claude.ai the page saves through the downloads capability; opened as a standalone file it uses a normal link.
+let dlNS; const inClaude = !!(window.claude && window.claude.use);
+if (inClaude) window.claude.use('downloads').then(n => { dlNS = n; if (!n) $$('#m-dl').forEach(b => b.classList.add('hide')); }, () => { dlNS = null; });
+function download(name, text, msgSel) {
+  if (inClaude) {
+    if (!dlNS) { $(msgSel).textContent = 'Saving files is not available in this view; use Copy instead.'; return; }
+    dlNS.save({ filename: name, data: text }).then(() => { $(msgSel).textContent = 'Saved.'; },
+      e => { $(msgSel).textContent = e && e.code === 'declined' ? '' : e && e.code === 'rate_limited' ? 'Another save is open; try again in a moment.' : 'Saving is not available here; use Copy instead.'; });
+    return;
+  }
+  try { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv' })); a.download = name; document.body.appendChild(a); a.click(); a.remove(); }
+  catch (e) { $(msgSel).textContent = 'Downloads are blocked here; use Copy instead.'; }
+}
+
+// ------------------------------------------------------------------ incentives
+const SCEN = [
+  { id: 'grant', on: true, name: 'Tax credit or grant for purchases', unit: '% of purchase cost', val: 50, over: v => ({ subsidy_rate: v / 100, subsidy_target: 'both' }) },
+  { id: 'grantE', on: true, name: 'Grant for reusable (EHMR) purchases only', unit: '% of purchase cost', val: 50, over: v => ({ subsidy_rate: v / 100, subsidy_target: 'ehmr' }) },
+  { id: 'loan', on: false, name: 'Low-interest loan for purchases', unit: '% interest', val: 1, over: v => ({ loan_on: true, loan_rate: v / 100 }) },
+  { id: 'buyback', on: false, name: 'Buyback of unused stock at expiry (market guarantee)', unit: '% of price', val: 50, over: v => ({ buyback: v / 100 }) },
+  { id: 'credit', on: true, name: 'Annual credit per covered worker (e.g., insurance premium)', unit: '$ per worker per year', val: 25, over: v => ({ credit: v }) },
+  { id: 'mandate', on: true, name: 'Requirement for firms at or above a size (standard or rule)', unit: 'workers', val: 500, over: v => ({ mandate_size: v }) },
+  { id: 'shield', on: false, name: 'Liability shield for firms with a stockpile', unit: '$ legal cost per work-acquired case', val: 5000, over: v => ({ liability_shield: true }), base: v => ({ legal_cost: v }) },
+  { id: 'vmi', on: false, name: 'N95 subscription with vendor-managed inventory', unit: '% of stock value per year', val: 15, over: v => ({ vmi_on: true, vmi_fee: v / 100 }) }
+];
+function renderScen() {
+  $('#scenlist').innerHTML = `<label><input type="checkbox" checked disabled><span class="nm"><b>Status quo</b>: no incentives</span></label>` +
+    SCEN.map(s => `<label><input type="checkbox" data-s="${s.id}" ${s.on ? 'checked' : ''}><span class="nm">${esc(s.name)}</span><input type="number" data-v="${s.id}" value="${s.val}" step="any" aria-label="${esc(s.unit)}"><span class="mute">${esc(s.unit)}</span></label>`).join('');
+  $$('#scenlist [data-s]').forEach(c => c.addEventListener('change', e => { SCEN.find(s => s.id === e.target.dataset.s).on = e.target.checked; }));
+  $$('#scenlist [data-v]').forEach(c => c.addEventListener('change', e => { SCEN.find(s => s.id === e.target.dataset.v).val = +e.target.value; }));
+}
+$('#p-timing').addEventListener('change', e => $('#p-yearlab').classList.toggle('hide', e.target.value !== 'forced'));
+let pJob = null;
+$('#p-run').addEventListener('click', () => {
+  const base = Object.assign({}, P, { mode: 'adaptive', subsidy_rate: 0, credit: 0, mandate_size: 0, loan_on: false, buyback: 0, liability_shield: false, vmi_on: false });
+  const on = SCEN.filter(s => s.on);
+  const shield = on.find(s => s.id === 'shield');
+  if (shield) base.legal_cost = shield.val; // every scenario faces the same legal exposure; only the shield differs
+  const scen = [{ name: 'Status quo', over: {} }].concat(on.map(s => ({ name: s.name, over: s.over(s.val), unit: s.unit, val: s.val })));
+  const fy = Math.max(1, +$('#p-year').value || 5) - 1;
+  const pc = new M.PolicyCompare(base, scen, +$('#p-runs').value, $('#p-timing').value, fy);
+  pJob = { pc, stopped: false };
+  $('#p-run').disabled = true; $('#p-stop').disabled = false;
+  const tick = () => {
+    if (pJob.stopped) return finishP();
+    const t0 = performance.now();
+    while (performance.now() - t0 < 40 && !pc.done) pc.step(1);
+    $('#p-prog').style.width = pct(pc.i / pc.plan.length, 1); $('#p-progtxt').textContent = `${pc.i} of ${pc.plan.length} histories`;
+    if (pc.done) finishP(); else setTimeout(tick, 0);
+  };
+  tick();
+});
+$('#p-stop').addEventListener('click', () => { if (pJob) pJob.stopped = true; });
+function finishP() {
+  $('#p-run').disabled = false; $('#p-stop').disabled = true;
+  const pc = pJob.pc; if (!pc.scen[0].res.length) return;
+  const rows = pc.scen.map((sc, k) => {
+    const g = key => pc.stat(k, key), d = key => pc.stat(k, key, true);
+    const soc = d('societal'), gov = g('gov'), emp = d('employer');
+    return { name: sc.name, k, cov: g('covered'), end: g('coverEnd'), ehmr: g('ehmrEnd'), dsoc: { mean: -soc.mean, se: soc.se }, gov, demp: { mean: -emp.mean, se: emp.se }, fill: g('fill'), deg: g('deg'), deaths: d('deaths') };
+  });
+  const best = rows.slice(1).sort((a, b) => b.dsoc.mean - a.dsoc.mean)[0];
+  const sq = rows[0];
+  const title = best ? `${best.name} adds the most for society: ${fmtS$(best.dsoc.mean, 2)} per worker per year, with ${pct(best.cov.mean)} of workers covered on average against ${pct(sq.cov.mean)} today.` : 'Status quo only.';
+  const lo = Math.min(0, ...rows.slice(1).map(r => r.dsoc.mean - 2 * r.dsoc.se)), hi = Math.max(1, ...rows.slice(1).map(r => Math.max(r.dsoc.mean + 2 * r.dsoc.se, r.gov.mean)));
+  const X = v => (v - lo) / (hi - lo) * 78; // leave room on the right for the value
+  const bar = (v, se, color) => {
+    const z = X(0), a = X(Math.min(0, v)), b = X(Math.max(0, v)), e0 = se ? X(v - 2 * se) : null, e1 = se ? X(v + 2 * se) : null;
+    const lab = Math.max(b, e1 || 0) + 1.5;
+    return `<div class="track"><div class="zero" style="left:${z}%"></div><div class="b ${v < 0 ? 'negb' : ''}" style="left:${a}%;width:${b - a}%;background:${color}"></div>${se ? `<div class="err" style="left:${e0}%;width:${e1 - e0}%"></div>` : ''}<span class="v" style="left:${lab}%">${fmtS$(v, 2)}</span></div>`;
+  };
+  const chartRows = rows.slice(1).map(r => `<div>${esc(r.name)}</div><div>${bar(r.dsoc.mean, r.dsoc.se, cssVar('--good'))}${bar(r.gov.mean, 0, cssVar('--s0'))}</div>`).join('');
+  const per$ = r => r.gov.mean > 0.01 ? (r.dsoc.mean / r.gov.mean).toFixed(1) : '—';
+  $('#pout').innerHTML = `<h2 style="margin:20px 0 6px">${esc(title)}</h2>
+  <p class="mute lead">Averages over ${pc.plan.length} histories of ${pc.base.years} years and ${pc.base.n_firms} firms, with firms deciding each year. Whiskers show about 95% intervals for the difference from the status quo; the scenarios share random numbers, so those differences are much more precise than the levels.</p>
+  <div class="panel" style="margin:12px 0"><h3>Net benefit to society vs status quo, and public cost</h3><p class="mute" style="margin:2px 0 0"><span class="dot" style="background:var(--good)"></span>Net benefit to society &nbsp; <span class="dot" style="background:var(--s0)"></span>Public cost; both $ per worker per year</p>
+  <div class="hbar">${chartRows || '<div>No incentives chosen.</div>'}</div></div>
+  <div class="panel scroll" style="margin:12px 0 40px"><table class="stack"><thead><tr><th>Incentive</th><th>Workers covered, average</th><th>Covered, final year</th><th>EHMR share of covered</th><th>Net benefit to society</th><th>Public cost</th><th>Society’s gain per public dollar</th><th>Net gain to employers</th><th>Market fill in a pandemic</th><th>Days disrupted per firm</th></tr></thead><tbody>
+  ${rows.map(r => `<tr><td>${esc(r.name)}</td><td>${pct(r.cov.mean)}</td><td>${pct(r.end.mean)}</td><td>${pct(r.ehmr.mean)}</td><td>${r.k ? fmtS$(r.dsoc.mean, 2) + ' ± ' + fmt$(2 * r.dsoc.se, 2) : '—'}</td><td>${fmt$(r.gov.mean, 2)}</td><td>${r.k ? per$(r) : '—'}</td><td>${r.k ? fmtS$(-r.demp.mean, 2) : '—'}</td><td>${isFinite(r.fill.mean) ? pct(r.fill.mean) : '—'}</td><td>${isFinite(r.deg.mean) ? r.deg.mean.toFixed(1) : '—'}</td></tr>`).join('')}
+  </tbody></table>
+  <p class="mute" style="margin-bottom:0">Money figures are per worker per year, present value. Society&rsquo;s net benefit counts avoided illness, deaths, lost output and disruption minus the full cost of stockpiling; incentive payments, comp claims and legal costs are transfers and cancel out. Market fill and disrupted days are averages over histories with a pandemic.</p></div>`;
+}
+
+// ------------------------------------------------------------------ parameters tab
+const GROUP_ORDER = []; M.PARAMS.forEach(p => { if (!GROUP_ORDER.includes(p.group)) GROUP_ORDER.push(p.group); });
+function paramInput(p) {
+  const v = P[p.key];
+  if (p.kind === 'bool') return `<input type="checkbox" id="pp-${p.key}" ${v ? 'checked' : ''} style="width:22px;height:22px;accent-color:var(--accent)">`;
+  if (p.kind === 'select') return `<select id="pp-${p.key}">${p.options.map(([k, l]) => `<option value="${k}" ${v === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
+  const show = p.kind === 'pct' ? +(v * 100).toPrecision(6) : v;
+  const st = p.kind === 'pct' ? +(p.step * 100).toPrecision(6) : p.step;
+  return `<input type="number" id="pp-${p.key}" value="${show}" step="${st}" min="${p.kind === 'pct' ? p.min * 100 : p.min}" max="${p.kind === 'pct' ? p.max * 100 : p.max}">`;
+}
+function renderParams() {
+  const D = M.defaults();
+  $('#params').innerHTML = GROUP_ORDER.map((g, gi) => `<details class="grp" ${gi < 2 ? 'open' : ''}><summary>${esc(g)}</summary>${M.PARAMS.filter(p => p.group === g).map(p => {
+    const unit = p.kind === 'pct' ? '%' + (p.unit ? ' ' + p.unit : '') : (p.unit || '');
+    return `<div class="prow ${P[p.key] !== D[p.key] ? 'changed' : ''}" id="row-${p.key}"><div class="lab"><label for="pp-${p.key}">${esc(p.label)}</label></div><div class="ctl">${paramInput(p)}<span class="unit">${esc(unit)}</span></div>${p.note || p.sheet ? `<div class="note">${p.note ? esc(p.note) : ''}${p.sheet ? ` Sheet key: ${esc(p.sheet)}.` : ''}</div>` : ''}</div>`;
+  }).join('')}</details>`).join('');
+  for (const p of M.PARAMS) {
+    const el = $('#pp-' + p.key);
+    el.addEventListener('change', () => {
+      let v;
+      if (p.kind === 'bool') v = el.checked; else if (p.kind === 'select') v = el.value;
+      else { v = +el.value; if (!isFinite(v)) { el.value = p.kind === 'pct' ? P[p.key] * 100 : P[p.key]; return; } if (p.kind === 'pct') v /= 100; v = Math.max(p.min, Math.min(p.max, v)); if (p.kind === 'int') v = Math.round(v); }
+      P[p.key] = v; saveP();
+      $('#row-' + p.key).classList.toggle('changed', v !== D[p.key]);
+      paramsChanged(true);
+    });
+  }
+}
+function renderSheetCheck() {
+  const sc = M.sheetCalc(P, M.sheetTraits(P), P.p_event, P.f0, P.mult_surge, 1);
+  const f = o => `${fmt$(o.net, 2)} per worker per year (benefit-cost ratio ${(o.benefit / o.cost).toFixed(2)}, break-even risk ${isFinite(o.pstar) ? pct(o.pstar, 2) : 'n/a'})`;
+  $('#sheetcheck').innerHTML = `<h3>The Sheet&rsquo;s result with these inputs</h3><p style="margin:6px 0 0">N95: ${f(sc.n95)}. EHMR: ${f(sc.ehmr)}.</p><p class="mute" style="margin:4px 0 0">Computed here with the Sheet&rsquo;s own formulas for one typical firm, as a check on the inputs. With the defaults this matches the Sheet: $38.28 and $47.90.</p>`;
+}
+function paramsChanged(fromParams) {
+  quickSync(); renderSheetCheck(); syncCompany();
+  if (fromParams !== true) renderParams();
+  resetSim();
+}
+$('#r-reset').addEventListener('click', () => { P = M.defaults(); saveP(); renderParams(); paramsChanged(true); });
+$('#r-export').addEventListener('click', () => {
+  const D = M.defaults(), diff = {}; for (const k in P) if (P[k] !== D[k]) diff[k] = P[k];
+  $('#iobox').classList.remove('hide'); $('#io-apply').classList.add('hide');
+  $('#iomsg').textContent = Object.keys(diff).length ? 'Settings that differ from the defaults. Copy this text to share or save them.' : 'All settings are at their defaults.';
+  $('#io').value = JSON.stringify(Object.keys(diff).length ? diff : P, null, 1);
+  navigator.clipboard && navigator.clipboard.writeText($('#io').value).then(() => { $('#iomsg').textContent += ' Copied to the clipboard.'; }, () => { });
+});
+$('#r-import').addEventListener('click', () => { $('#iobox').classList.remove('hide'); $('#io-apply').classList.remove('hide'); $('#iomsg').textContent = 'Paste settings copied from this tool, then Apply. Settings not listed keep their current values.'; $('#io').value = ''; $('#io').focus(); });
+$('#io-close').addEventListener('click', () => $('#iobox').classList.add('hide'));
+$('#io-apply').addEventListener('click', () => {
+  try {
+    const o = JSON.parse($('#io').value); let n = 0;
+    for (const k in o) if (k in META) { const p = META[k]; const v = o[k]; if (p.kind === 'bool' ? typeof v === 'boolean' : p.kind === 'select' ? p.options.some(x => x[0] === v) : typeof v === 'number' && isFinite(v)) { P[k] = v; n++; } }
+    saveP(); renderParams(); paramsChanged(true); $('#iomsg').textContent = `Applied ${n} setting${n === 1 ? '' : 's'}.`;
+  } catch (e) { $('#iomsg').textContent = 'That text is not valid settings. Copy it again from this tool.'; }
+});
+
+// ------------------------------------------------------------------ about
+$('#aboutText').innerHTML = `
+<h2>What the model is for</h2>
+<p>The project&rsquo;s cost-benefit Sheet answers what a stockpile is worth to one typical firm, on average. This model asks what a spreadsheet cannot: what happens to many different firms that share one respirator market through rare, random pandemics, and how incentives change what they decide to hold.</p>
+<h2>The agents</h2>
+<p>Each agent is a firm with a number of covered workers, a wage, the absence it can absorb before output falls, the value lost beyond that point, a smoke-prone region or not, routine respirator use or not, and its own sense of pandemic risk. When firms differ, these are drawn from the Sheet&rsquo;s Low and High ranges (triangular, peaking at Base) and firm size is lognormal.</p>
+<h2>One year in the model</h2>
+<ol>
+<li><b>Stock expires and firms decide.</b> In fixed mode, firms replace expiring stock. In adaptive mode, firms without stock reconsider now and then, and firms with stock reconsider when it expires. They estimate each option with the Sheet&rsquo;s formulas, using their own traits, their perceived risk and what they last saw of the market, plus any incentive. They then choose in two steps (stockpile or not, then which type) with some noise and a preference for the status quo.</li>
+<li><b>Holding costs.</b> Storage, inventory management, readiness programs, subscription fees and credits.</li>
+<li><b>Maybe a pandemic.</b> It lasts 120 working days in two waves. Each day, workers are ill, stay away for fear (less so when protection is assured) or are absent for other reasons, all following the waves. Firms use their stock; the rest go to one shared market whose supply ramps up over about five months, and the price rises with unmet demand. Protection lowers work-acquired infection. Output is lost for every absent worker-day, and more when absence passes what the firm absorbs.</li>
+<li><b>Smoke season.</b> Smoke days vary by region and year. Firms with stock issue respirators to exposed workers.</li>
+<li><b>After a pandemic.</b> Stock is replenished at normal prices, perceived risk jumps (more for firms that were disrupted) and then fades.</li>
+</ol>
+<h2>How outcomes are compared</h2>
+<p>Every firm is also simulated as if it had held no stockpile, N95s or EHMRs all along, on the same random draws. The difference is a paired estimate of what each strategy is worth to that firm. Shadow strategies buy from the market as price-takers and do not change it; only firms&rsquo; actual choices do.</p>
+<p>The employer view counts purchases, holding, event-time costs, lost output, disruption, comp claims, legal costs and incentive payments received. The societal view adds medical costs, deaths at the value per statistical life and onward cases, and drops transfers (comp claims, legal costs, credits, buybacks; subsidies count at their full cost).</p>
+<h2>Incentives modeled</h2>
+<p>These follow the options in Pathway Policy&rsquo;s report <i>Stockpiling of Reusable Respirators: Incentives for Private Sector Stockpiling</i> (October 2025):</p>
+<ul>
+<li><b>Tax credits and grants</b>: government pays a share of stockpile purchases, for both types or EHMRs only.</li>
+<li><b>Loans</b>: purchases financed at a low rate; counted as the equivalent subsidy.</li>
+<li><b>Market guarantees</b>: government buys back stock that expires unused.</li>
+<li><b>Insurance-model credits</b>: a yearly payment per covered worker, such as an insurance premium credit.</li>
+<li><b>Worker protection standards, agency rules, state requirements</b>: a requirement for firms above a size, with partial compliance.</li>
+<li><b>Liability protection</b>: firms with stock are shielded from legal costs for work-acquired cases (the expected legal cost is an input).</li>
+<li><b>Subscription model</b>: a vendor holds and rotates N95s for an annual fee, the investment model the report describes.</li>
+</ul>
+<p>Critical infrastructure planning (CISA&rsquo;s IRPF) is a process rather than a payment, so it is not modeled directly; its effect would show up as higher perceived risk or partial compliance.</p>
+<h2>How it compares with the Sheet</h2>
+<p>With firms set to be alike and the market fixed, one simulated pandemic reproduces the Sheet&rsquo;s per-event cases averted (0.027 per worker for N95s), comp claims avoided and willingness to work within about 3%. Yearly holding costs match within about $0.50 per worker. The main difference is disruption: absence here rises and falls with each wave, so firms spend longer above their tolerance than the Sheet&rsquo;s flat 20-day peak implies, and the continuity benefit per event is about 2.3 times the Sheet&rsquo;s. The Parameters tab shows the Sheet&rsquo;s own result for the current inputs.</p>
+<h2>Assumptions to calibrate with the Phase 2 interviews</h2>
+<ul>
+<li>How much absence operations absorb, and what a disrupted day costs.</li>
+<li>Whether fear-driven absence tracks the waves, and how stated unwillingness turns into absence.</li>
+<li>How firms weigh benefits when deciding (the default counts 25% of willingness and continuity benefits, which keeps adoption low without incentives), how they perceive risk and how fast urgency fades.</li>
+<li>How much of the market reaches non-healthcare firms in the first months, and who gets served first.</li>
+<li>Which firms use respirators routinely and could rotate stock.</li>
+</ul>
+<h2>Limits</h2>
+<ul>
+<li>Firms have no sectors yet; sector traits can be added once the interviews give values.</li>
+<li>Workers within a firm are counted, not tracked one by one, and absent workers keep the same infection risk at work as the rest.</li>
+<li>Firms do not hoard or resell during a pandemic, and a public stockpile release is not modeled (raise the supply settings to stand in for one).</li>
+<li>A firm switching strategies does so only when its stock expires.</li>
+<li>Results scale with the inputs, many of which are assumptions on the Parameters tab.</li>
+</ul>
+<h2>Running it outside the browser tab</h2>
+<p>The whole model is one HTML file with no outside dependencies apart from an optional web font. Saved to a computer, it opens offline in any current browser. The engine is plain JavaScript and can also run under Node.js for batch runs.</p>`;
+
+// ------------------------------------------------------------------ start
+if (window.innerWidth < 700) $('#q-set').removeAttribute('open');
+renderScen(); renderParams(); renderSheetCheck(); quickSync(); syncCompany(); showTab();
+resetSim();
+if (!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) play(); else { ui.sim.runToEnd(); renderSim(true); }
+}
+
+</script>
+</body>
+</html>

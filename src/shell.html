@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PPE stockpiling agent-based model</title>
+<meta name="claude:search" content="An agent-based simulation of companies that stockpile N95 respirators, stockpile reusable elastomeric respirators, or hold nothing, run through pandemics and wildfire smoke seasons. Firms compete for scarce respirators in a shared market, decide whether to stockpile under incentives such as subsidies, credits and mandates, and the tool reports costs and benefits per worker. Includes a single animated run, Monte Carlo runs and a policy comparison.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e7e4df,#171513);--panel:light-dark(#ffffff,#211f1c);--ink:light-dark(#141414,#ece9e4);--mute:light-dark(#5c5852,#a8a39b);--line:light-dark(#d3cfc8,#3a3631);--accent:light-dark(#c8371e,#e0573c);--soft:light-dark(#f3f1ed,#2a2724);
+--s0:light-dark(#8d8a85,#8a8782);--s1:light-dark(#257de0,#338ced);--s2:light-dark(#f47230,#e76624);--crit:#dc3c3d;--good:light-dark(#006c10,#0aac23)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Schibsted Grotesk",system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+h1,h2,h3{line-height:1.1;margin:0;font-weight:700}h2{font-size:clamp(22px,3vw,30px)}h3{font-size:17px}
+button,select,input{font:inherit;color:inherit}
+button{min-height:40px;padding:0 16px;border:1px solid var(--ink);background:var(--panel);border-radius:6px;cursor:pointer}
+button.primary{background:var(--ink);color:var(--bg)}button:disabled{opacity:.45;cursor:default}
+button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+select,input[type=number],input[type=text],textarea{min-height:40px;padding:6px 10px;border:1px solid var(--line);border-radius:6px;background:var(--panel);font-size:16px}
+input[type=number]{width:7.5em}
+small,.mute{color:var(--mute)}.mute{font-size:14px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px;font-variant-numeric:tabular-nums}
+th,td{padding:7px 10px;border-bottom:1px solid var(--line);text-align:right;vertical-align:top}
+th:first-child,td:first-child{text-align:left}th{font-weight:500;color:var(--mute)}
+tr.tot td{font-weight:700;border-top:2px solid var(--ink)}
+.dot{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.hide{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:9em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:8.5em;margin-inline-start:-9em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<style>
+header{background:light-dark(#141414,#0b0a09);color:#ece9e4;padding:22px 0 0;border-bottom:1px solid var(--line)}
+header h1{font-size:clamp(26px,4vw,40px);letter-spacing:-.01em}
+header p{margin:8px 0 16px;max-width:72ch;color:#d9d5ce;font-size:16px}
+nav{display:flex;gap:4px;overflow-x:auto}
+nav a{flex:none;color:inherit;text-decoration:none;padding:10px 14px;border-radius:8px 8px 0 0;font-weight:500;min-height:44px;display:flex;align-items:center}
+nav a[aria-current=page]{background:var(--bg);color:var(--ink)}
+</style>
+<header>
+  <div class="wrap">
+    <h1>PPE stockpiling agent-based model</h1>
+    <p>Simulated companies hold N95 respirators, reusable elastomeric respirators (EHMRs) or nothing. When a pandemic hits, firms without stock compete for scarce respirators.</p>
+    <nav id="tabs">
+      <a href="#simulate" data-tab="simulate">Single run</a>
+      <a href="#company" data-tab="company">One company</a>
+      <a href="#montecarlo" data-tab="montecarlo">Many runs</a>
+      <a href="#policies" data-tab="policies">Compare incentives</a>
+      <a href="#parameters" data-tab="parameters">Parameters</a>
+      <a href="#about" data-tab="about">How the model works</a>
+    </nav>
+  </div>
+</header>
+
+<!-- ============================== SINGLE RUN -->
+<style>
+.bar{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:end;margin:18px 0}
+.bar label{display:grid;gap:2px;font-size:14px;color:var(--mute)}
+.bar .btns{display:flex;gap:8px;flex-wrap:wrap}
+#q-set{margin:-6px 0 14px}#q-set summary{cursor:pointer;font-weight:500;min-height:44px;display:flex;align-items:center;width:max-content}
+.simgrid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:16px}
+@media(max-width:900px){.simgrid{grid-template-columns:minmax(0,1fr)}}
+.stage{position:relative}
+#grid{width:100%;display:block;cursor:pointer}
+.status{display:flex;flex-wrap:wrap;gap:6px 22px;margin:0 0 12px;align-items:baseline}
+.status b{font-size:28px;font-weight:700;line-height:1}
+.status span{color:var(--mute);font-size:14px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;margin-top:10px;color:var(--mute)}
+.ring{display:inline-block;width:12px;height:12px;border:2.5px solid var(--crit);border-radius:3px;margin-right:6px;vertical-align:-1px}
+.charts{display:grid;gap:14px}
+.chart{position:relative}
+.chart h3{margin-bottom:2px}.lg{display:inline-flex;gap:12px;margin-left:6px;color:var(--ink)}.lg span{white-space:nowrap}.chart .sub{font-size:14px;color:var(--mute);margin:0 0 4px}
+.chart svg{width:100%;display:block;overflow:visible}
+.tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--bg);font-size:13px;line-height:1.4;padding:6px 9px;border-radius:6px;white-space:nowrap;z-index:5;transform:translate(-50%,-100%);margin-top:-8px}
+.empty{padding:30px 10px;text-align:center;color:var(--mute);font-size:15px;border:1px dashed var(--line);border-radius:8px}
+.results{margin:16px 0 40px;display:grid;gap:16px;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr)}
+@media(max-width:900px){.results{grid-template-columns:minmax(0,1fr)}}
+.big{font-size:clamp(20px,2.6vw,26px);font-weight:700;line-height:1.2;margin:0 0 6px}
+.firm dl{display:grid;grid-template-columns:auto auto;gap:2px 14px;margin:8px 0;font-size:15px}
+.firm dt{color:var(--mute)}.firm dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+.strip{display:flex;gap:2px;margin:6px 0 2px}.strip i{flex:1;height:14px;border-radius:2px}
+.pos{color:var(--good)}.neg{color:var(--accent)}
+</style>
+<main class="wrap">
+<section id="tab-simulate" data-view>
+  <div class="bar">
+    <div class="btns">
+      <button class="primary" id="b-play">Run</button>
+      <button id="b-step">Next step</button>
+      <button id="b-end">Skip to end</button>
+      <button id="b-reset">Start over</button>
+    </div>
+    <label>Speed<select id="q-speed"><option value="slow">Slow</option><option value="normal" selected>Normal</option><option value="fast">Fast</option></select></label>
+  </div>
+
+  <details id="q-set" open><summary>Settings for this run</summary><div class="bar" style="margin-top:6px">
+    <label>How firms choose
+      <select id="q-mode"><option value="fixed">Fixed mix, assigned at random</option><option value="adaptive">Firms decide each year</option></select></label>
+    <label id="q-mix1">Firms with N95s, %<input id="q-n95" type="number" min="0" max="100" step="1"></label>
+    <label id="q-mix2">Firms with EHMRs, %<input id="q-ehmr" type="number" min="0" max="100" step="1"></label>
+    <label>Pandemic
+      <select id="q-timing"><option value="forced">One, in the year set here</option><option value="random">At random, by annual probability</option><option value="none">None</option></select></label>
+    <label id="q-yearlab">Pandemic year<input id="q-year" type="number" min="1" max="50" step="1" value="5"></label>
+    <label>Respirator market
+      <select id="q-market"><option value="shared">Shared, supply-limited</option><option value="fixed">Fixed, as in the Sheet</option></select></label>
+    <label>Random seed<input id="q-seed" type="number" min="1" step="1" value="1"></label>
+  </div>
+  </details>
+  <div class="simgrid">
+    <div class="panel stage">
+      <div class="status" id="status"></div>
+      <canvas id="grid" height="300" aria-label="Firm map: one tile per firm, colored by strategy"></canvas>
+      <div class="tip hide" id="gridtip"></div>
+      <div class="legend">
+        <span><i class="dot" style="background:var(--s1)"></i>N95 stockpile</span>
+        <span><i class="dot" style="background:var(--s2)"></i>EHMR stockpile</span>
+        <span><i class="dot" style="background:var(--s0)"></i>No stockpile</span>
+        <span><i class="ring"></i>Absence above what the firm can absorb today</span>
+        <span>Tile size shows workforce; largest firms first. Select a firm for its details.</span>
+      </div>
+    </div>
+    <div class="panel charts">
+      <div class="chart" id="c-abs"><h3>Absenteeism during the pandemic</h3><p class="sub">Share of workers absent each working day (illness, fear and other causes) <span class="lg"><span><i class="dot" style="background:var(--s1)"></i>N95</span><span><i class="dot" style="background:var(--s2)"></i>EHMR</span><span><i class="dot" style="background:var(--s0)"></i>None</span></span></p><svg height="190"></svg></div>
+      <div class="chart" id="c-fill"><h3>What firms without stock can buy</h3><p class="sub">Share of requested respirators the market fills each day</p><svg height="130"></svg></div>
+      <div class="chart" id="c-price"><h3>Price of N95s at time of need</h3><p class="sub">Multiple of the normal price</p><svg height="110"></svg></div>
+      <div class="chart" id="c-adopt"><h3>Workers covered by a stockpile</h3><p class="sub">Share of all workers, by year; shaded years had a pandemic</p><svg height="150"></svg></div>
+    </div>
+  </div>
+
+  <div class="results">
+    <div class="panel" id="runresults"><div class="empty">Results appear when the run reaches its last year.</div></div>
+    <div class="panel firm" id="firmpanel"><div class="empty">Select a firm on the map to see its traits, its choices and how each strategy would have worked for it.</div></div>
+  </div>
+</section>
+
+<!-- ============================== ONE COMPANY -->
+<style>
+.cform{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px 18px}
+.cform label{display:grid;gap:4px;font-size:14px;color:var(--mute)}
+.cform label.chk{display:flex;align-items:center;gap:10px;color:var(--ink);font-size:15px;align-self:end;min-height:44px}
+.cform input[type=number]{width:100%}
+.cform input[type=checkbox]{width:22px;height:22px;accent-color:var(--accent)}
+.presets{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 0;align-items:center}
+.seg{display:inline-flex;border:1px solid var(--ink);border-radius:6px;overflow:hidden}
+.seg button{border:0;border-radius:0;min-height:38px}.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.glance td:first-child{max-width:28ch}
+</style>
+<section id="tab-company" data-view class="hide">
+  <h2 style="margin-top:20px">Examine one company</h2>
+  <p class="lead">Describe a company and run it through many simulated histories. It faces the same pandemics, smoke seasons and respirator market as the firms on the Single run tab, but its choices do not change that market. Results compare an N95 stockpile, an EHMR stockpile and no stockpile for this company alone.</p>
+  <div class="panel">
+    <div class="cform">
+      <label>Covered workers<input type="number" id="c-N" min="1" max="200000" step="1"></label>
+      <label>Compensation per hour, $<input type="number" id="c-comp" min="5" max="300" step="0.01"></label>
+      <label>Absence it absorbs before output falls, %<input type="number" id="c-tol" min="0" max="90" step="1"></label>
+      <label>Value lost per worker-day above that, &times; daily pay<input type="number" id="c-var" min="0" max="20" step="0.1"></label>
+      <label>Smoke days a year, average<input type="number" id="c-smoke" min="0" max="120" step="0.5"></label>
+      <label>Share of workers exposed on smoke days, %<input type="number" id="c-share" min="0" max="100" step="5"></label>
+      <label>How it sees pandemic risk, % of the true risk<input type="number" id="c-bias" min="1" max="500" step="5"></label>
+      <label class="chk"><input type="checkbox" id="c-routine">Uses respirators routinely (can rotate stock)</label>
+    </div>
+    <div class="presets"><span class="mute">Workforce:</span>
+      <button data-n="50">Small, 50</button><button data-n="250">Mid-size, 250</button><button data-n="2000">Large, 2,000</button><button data-n="10000">Very large, 10,000</button>
+      <button id="c-typical">Reset to typical values</button></div>
+  </div>
+  <div class="bar">
+    <label>Runs<select id="c-runs"><option>100</option><option selected>300</option><option>1000</option></select></label>
+    <label>Pandemics<select id="c-timing"><option value="weighted">Probability-weighted (recommended)</option><option value="random">At random, by annual probability</option><option value="forced">One, in a set year</option><option value="none">None</option></select></label>
+    <label id="c-yearlab" class="hide">Pandemic year<input id="c-year" type="number" min="1" max="50" value="5"></label>
+    <div class="btns"><button class="primary" id="c-run">Run</button><button id="c-stop" disabled>Stop</button></div>
+    <div class="prog" aria-hidden="true"><i id="c-prog"></i></div><span class="mute" id="c-progtxt"></span>
+  </div>
+  <p class="mute lead" id="c-market"></p>
+  <div id="cout"><div class="empty">Describe a company and press Run.</div></div>
+</section>
+
+<!-- ============================== MONTE CARLO -->
+<style>
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:14px 0}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px}
+.kpi b{display:block;font-size:30px;line-height:1.05;font-variant-numeric:tabular-nums}
+.kpi span{font-size:14px;color:var(--mute)}
+.prog{height:8px;background:var(--line);border-radius:4px;overflow:hidden;flex:1 1 160px;align-self:center}
+.prog i{display:block;height:100%;width:0;background:var(--accent)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+@media(max-width:800px){.two{grid-template-columns:minmax(0,1fr)}}
+.lead{max-width:75ch}
+</style>
+<section id="tab-montecarlo" data-view class="hide">
+  <div class="bar">
+    <label>Runs<select id="m-runs"><option>100</option><option selected>300</option><option>1000</option></select></label>
+    <label>Pandemics<select id="m-timing"><option value="weighted">Probability-weighted (recommended)</option><option value="random">At random, by annual probability</option><option value="forced">One, in a set year</option><option value="none">None</option></select></label>
+    <label id="m-yearlab" class="hide">Pandemic year<input id="m-year" type="number" min="1" max="50" value="5"></label>
+    <div class="btns"><button class="primary" id="m-run">Run</button><button id="m-stop" disabled>Stop</button></div>
+    <div class="prog" aria-hidden="true"><i id="m-prog"></i></div><span class="mute" id="m-progtxt"></span>
+  </div>
+  <p class="mute lead">Uses every setting on the Parameters tab, including how firms choose. Probability-weighted runs half the simulations with no pandemic and half with at least one, then weights them by their chances, which gives far steadier averages than waiting for rare pandemics to come up at random.</p>
+  <div id="mcout"><div class="empty">Press Run to simulate many 20-year histories.</div></div>
+</section>
+
+<!-- ============================== POLICIES -->
+<style>
+.scen{display:grid;gap:8px;margin:12px 0}
+.scen label{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 12px;min-height:52px}
+.scen input[type=checkbox]{width:20px;height:20px;accent-color:var(--accent)}
+.scen .nm{flex:1 1 260px}
+.hbar{display:grid;grid-template-columns:minmax(120px,220px) minmax(0,1fr);gap:4px 12px;align-items:center;font-size:14px;margin-top:10px}
+.hbar .track{position:relative;height:22px}
+.hbar .b{position:absolute;top:3px;height:16px;border-radius:0 4px 4px 0}
+.hbar .b.negb{border-radius:4px 0 0 4px}
+.hbar .zero{position:absolute;top:0;bottom:0;width:1px;background:var(--ink)}
+.hbar .err{position:absolute;top:10px;height:2px;background:var(--ink)}
+.hbar .v{position:absolute;top:1px;font-size:13px;white-space:nowrap}
+</style>
+<section id="tab-policies" data-view class="hide">
+  <h2 style="margin-top:20px">Which incentive gets more firms to stockpile, and at what public cost?</h2>
+  <p class="lead">Each incentive below is run against the same firms and the same pandemic histories as the status quo, with firms deciding for themselves each year. The levers follow the options in Pathway Policy&rsquo;s October 2025 report on private sector stockpiling incentives. Other settings come from the Parameters tab, with its incentives switched off for the status quo.</p>
+  <div class="scen" id="scenlist"></div>
+  <div class="bar">
+    <label>Runs per incentive<select id="p-runs"><option>40</option><option selected>100</option><option>300</option></select></label>
+    <label>Pandemics<select id="p-timing"><option value="weighted">Probability-weighted (recommended)</option><option value="forced">One, in a set year</option><option value="none">None</option><option value="random">At random</option></select></label>
+    <label id="p-yearlab" class="hide">Pandemic year<input id="p-year" type="number" min="1" max="50" value="5"></label>
+    <div class="btns"><button class="primary" id="p-run">Compare</button><button id="p-stop" disabled>Stop</button></div>
+    <div class="prog" aria-hidden="true"><i id="p-prog"></i></div><span class="mute" id="p-progtxt"></span>
+  </div>
+  <div id="pout"><div class="empty">Choose incentives and press Compare.</div></div>
+</section>
+
+<!-- ============================== PARAMETERS -->
+<style>
+details.grp{background:var(--panel);border:1px solid var(--line);border-radius:10px;margin:10px 0}
+details.grp summary{cursor:pointer;padding:14px 18px;font-weight:700;font-size:17px;min-height:44px}
+.prow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 16px;padding:10px 18px;border-top:1px solid var(--line);align-items:center}
+.prow .lab{font-size:15px}.prow .note{grid-column:1/-1;font-size:13px;color:var(--mute);margin-top:-2px}
+.prow .ctl{display:flex;gap:8px;align-items:center;justify-content:end;flex-wrap:wrap}
+.prow .unit{font-size:13px;color:var(--mute);min-width:3em}
+.prow.changed .lab::after{content:" \2022 changed";color:var(--accent);font-size:13px}
+textarea{width:100%;min-height:120px;font:13px/1.4 ui-monospace,Menlo,Consolas,monospace}
+</style>
+<section id="tab-parameters" data-view class="hide">
+  <div class="bar" style="justify-content:space-between">
+    <h2>Parameters</h2>
+    <div class="btns"><button id="r-reset">Reset all to defaults</button><button id="r-export">Copy settings</button><button id="r-import">Paste settings</button></div>
+  </div>
+  <p class="lead mute">Values marked with a Sheet key match the Base column of the project&rsquo;s cost-benefit Sheet. Changes are kept in this browser and apply to every tab.</p>
+  <div class="panel hide" id="iobox" style="margin:10px 0"><p class="mute" id="iomsg" style="margin-top:0"></p><textarea id="io" spellcheck="false"></textarea><div class="btns" style="margin-top:8px"><button class="primary hide" id="io-apply">Apply</button><button id="io-close">Close</button></div></div>
+  <div class="panel" id="sheetcheck" style="margin:12px 0"></div>
+  <div id="params"></div>
+</section>
+
+<!-- ============================== ABOUT -->
+<style>
+.prose{max-width:76ch;margin:20px 0 60px}.prose h2{margin:34px 0 10px}.prose h3{margin:22px 0 6px}
+.prose li{margin:4px 0}
+</style>
+<section id="tab-about" data-view class="hide">
+  <div class="prose" id="aboutText"></div>
+</section>
+</main>
+
+<!--ENGINE-->
+<!--APP-->
+</body>
+</html>
