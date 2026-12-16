@@ -1,5 +1,7 @@
 # PPE stockpiling agent-based model
 
+> **Status: draft working model, not a released or reviewed product.** Working research code for internal use on the project below. Several inputs are placeholder assumptions pending the project's Phase 2 interviews, so results are illustrations of model behavior, not estimates to act on.
+
 An agent-based model of private-sector companies that stockpile N95 respirators, stockpile reusable elastomeric half-mask respirators (EHMRs), or hold nothing, run through rare pandemics and yearly wildfire smoke seasons. Built for the NCDP / Blueprint Biosecurity private-sector PPE stockpiling project as a companion to the project's cost-benefit spreadsheet.
 
 ## Run it

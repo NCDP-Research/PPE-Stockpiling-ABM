@@ -721,6 +721,7 @@ $('#io-apply').addEventListener('click', () => {
 
 // ------------------------------------------------------------------ about
 $('#aboutText').innerHTML = `
+<p><b>Status: draft working model (December 2026), not a released or reviewed product.</b> Built for internal use on the NCDP / Blueprint Biosecurity private-sector PPE stockpiling project. Several inputs are placeholder assumptions to be calibrated with the project&rsquo;s Phase 2 interviews, so every result is an illustration of how the model behaves, not an estimate to act on.</p>
 <h2>What the model is for</h2>
 <p>The project&rsquo;s cost-benefit Sheet answers what a stockpile is worth to one typical firm, on average. This model asks what a spreadsheet cannot: what happens to many different firms that share one respirator market through rare, random pandemics, and how incentives change what they decide to hold.</p>
 <h2>The agents</h2>
